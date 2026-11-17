@@ -39,13 +39,13 @@ void main() {
           'body': body,
           'prerelease': prerelease,
           'html_url':
-              'https://github.com/HDShinobi/flaive-releases/releases/tag/$tag',
+              'https://github.com/HDShinobi/flaive/releases/tag/$tag',
           'assets': assets ??
               [
                 {
                   'name': 'flaive-v0.2.0.apk',
                   'browser_download_url':
-                      'https://github.com/HDShinobi/flaive-releases/releases/download/v0.2.0/flaive-v0.2.0.apk',
+                      'https://github.com/HDShinobi/flaive/releases/download/v0.2.0/flaive-v0.2.0.apk',
                 },
               ],
         };

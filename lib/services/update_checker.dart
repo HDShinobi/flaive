@@ -22,9 +22,11 @@ class UpdateInfo {
   final bool isPrerelease;
 }
 
-/// GitHub Releases "latest" endpoint for the public APK repo.
+/// GitHub Releases "latest" endpoint. APKs ship on the public source repo
+/// (v0.15.0+); builds up to v0.14.0 still poll flaive-releases, which holds
+/// the v0.15.0 bridge release as its final "latest".
 const _latestReleaseApi =
-    'https://api.github.com/repos/HDShinobi/flaive-releases/releases/latest';
+    'https://api.github.com/repos/HDShinobi/flaive/releases/latest';
 
 /// True if [latest] is a newer semantic version than [current]. Build suffixes
 /// (`+n`) and prerelease tags (`-rc1`) are ignored; missing components are 0.
