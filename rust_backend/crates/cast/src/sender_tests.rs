@@ -1,8 +1,10 @@
 //! The sender against a scripted receiver speaking Cast v2 over TLS.
 
-use crate::discovery::Device;
+use crate::discovery::{Device, Kind};
 use crate::proto::{CONNECTION, HEARTBEAT, MEDIA, Message, RECEIVER};
-use crate::sender::{self, Status};
+use crate::sender;
+use crate::session::Item;
+use crate::status::Status;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -97,6 +99,20 @@ async fn receiver(listener: TcpListener, seen: mpsc::UnboundedSender<(String, Va
                         "mediaSessionId": 1, "playerState": "IDLE", "idleReason": "FINISHED"}]}),
                 ));
             }
+            (MEDIA, "SEEK") => {
+                out.push(reply(
+                    MEDIA,
+                    "web-1",
+                    json!({"type": "ERROR", "requestId": 0, "reason": "ERROR",
+                        "detailedErrorCode": 104}),
+                ));
+                out.push(reply(
+                    MEDIA,
+                    "web-1",
+                    json!({"type": "MEDIA_STATUS", "requestId": id, "status": [{
+                        "mediaSessionId": 1, "playerState": "PLAYING", "currentTime": 170.0}]}),
+                ));
+            }
             (HEARTBEAT, "PING") => {
                 out.push(reply(HEARTBEAT, "receiver-0", json!({"type": "PONG"})));
             }
@@ -110,13 +126,12 @@ async fn receiver(listener: TcpListener, seen: mpsc::UnboundedSender<(String, Va
 }
 
 fn device(port: u16) -> Device {
-    Device {
-        id: "device-1".into(),
-        name: "Living Room".into(),
-        model: "Speaker".into(),
-        host: "127.0.0.1".parse().unwrap(),
-        port,
-    }
+    let host = "127.0.0.1".parse().unwrap();
+    Device::new(Kind::Cast, "device-1", "Living Room", "Speaker", host, port)
+}
+
+fn item(request: Value) -> Item {
+    Item::from_request(&request).unwrap()
 }
 
 #[tokio::test]
@@ -144,10 +159,10 @@ async fn a_session_launches_loads_plays_and_stops_the_receiver() {
     assert_eq!(connected["revision"], 1);
 
     session
-        .load(
-            &json!({"url": "http://192.0.2.1/media/x", "mime": "audio/flac",
+        .load(&item(
+            json!({"url": "http://192.0.2.1/media/x", "mime": "audio/flac",
             "token": 42, "title": "Song", "artist": "Artist", "duration": 180_000}),
-        )
+        ))
         .await
         .unwrap();
     assert_eq!(status.lock().unwrap().snapshot()["token"], 42);
@@ -163,10 +178,28 @@ async fn a_session_launches_loads_plays_and_stops_the_receiver() {
         "the end of the song reaches the app with its token"
     );
 
+    session
+        .media("SEEK", json!({"currentTime": 170.0}))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    {
+        let events = events.lock().unwrap();
+        let reported = events
+            .iter()
+            .find(|event| event["mediaError"].is_string())
+            .expect("a media error reaches the app");
+        assert_eq!(reported["mediaError"], "reason=ERROR code=104");
+        assert!(reported["error"].is_null(), "it does not fail the song");
+        assert!(events.iter().all(|event| event["failed"] != true));
+    }
+
     session.volume(0.25).await.unwrap();
     assert_eq!(status.lock().unwrap().snapshot()["volume"], 0.25);
     let rejected = session
-        .load(&json!({"url": "http://192.0.2.1/media/y", "mime": "audio/x-bad", "token": 43}))
+        .load(&item(
+            json!({"url": "http://192.0.2.1/media/y", "mime": "audio/x-bad", "token": 43}),
+        ))
         .await;
     assert!(rejected.is_err());
 

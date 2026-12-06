@@ -10,7 +10,7 @@ use Mornye names. Legacy backup and extension formats remain readable;
 cryptographic domain separators retain their original values so branding
 changes do not invalidate encrypted storage or external session protocols.
 
-The toolchain is pinned in `rust_backend/rust-toolchain.toml` (Rust 1.99.1
+The toolchain is pinned in `rust_backend/rust-toolchain.toml` (Rust 1.100.0
 with rustfmt and clippy). The workspace uses edition 2024, resolver 3, and
 denies `unsafe_code` as a workspace lint, with a few audited local
 `#[allow(unsafe_code)]` exceptions in the `extensions` and `mobile` crates.
@@ -128,7 +128,7 @@ fallback on a connected device (see `rust_backend/vendor/README.md`).
 ### iOS
 
 On macOS, `bash scripts/build_rust_backend.sh ios` builds
-`aarch64-apple-ios`, `aarch64-apple-ios-sim` and `x86_64-apple-ios` (iOS 16.0
+`aarch64-apple-ios`, `aarch64-apple-ios-sim` and `x86_64-apple-ios` (iOS 15.0
 deployment target), merges the two simulator slices, and stages
 `target/ios/` with `rust_backend/MornyeBackend.podspec`. Run
 `(cd ios && pod install)` afterwards; `ios/Podfile` refuses to install

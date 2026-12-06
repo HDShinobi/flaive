@@ -6,5 +6,5 @@ package xyz.losslessmusic.app.engine
  * `scripts/sync-upstream.sh --check-vendored` fails if it disagrees with the baseline tag.
  */
 object EngineVersion {
-    const val SPOTIFLAC_ENGINE_VERSION = "5.3.1"
+    const val SPOTIFLAC_ENGINE_VERSION = "5.5.1"
 }
