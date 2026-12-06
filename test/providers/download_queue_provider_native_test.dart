@@ -83,6 +83,7 @@ class _FakeNativeWorker extends NativeDownloadWorker {
 class _PausedWorker extends _FakeNativeWorker {
   int pauses = 0;
   int resumes = 0;
+  final cancelledItems = <String>[];
   @override
   Future<void> start(List<Map<String, dynamic>> requests, {required String runId,
       Map<String, dynamic> settings = const {}}) async {
@@ -96,6 +97,8 @@ class _PausedWorker extends _FakeNativeWorker {
       items: old.items.map((i) => NativeWorkerItemState(itemId: i.itemId,
         status: running ? 'queued' : 'done', progress: 0, bytesReceived: 0, bytesTotal: 0)).toList());
   }
+  @override
+  Future<void> cancelItem(String itemId) async { cancelledItems.add(itemId); }
   @override
   Future<void> pause() async { pauses++; }
   @override
@@ -335,6 +338,27 @@ void main() {
       worker.startedBatches.single.single['request_json'] as String,
     );
     expect(payload['network_concurrency_limit'], 1);
+  });
+
+  test('removing an active native row sends its ID to the service', () async {
+    final worker = _PausedWorker();
+    final c = ProviderContainer(overrides: [
+      backendBridgeProvider.overrideWithValue(_UnusedBridge()),
+      downloadDirPathProvider.overrideWithValue(Future.value('/fake/downloads')),
+      nativeDownloadWorkerProvider.overrideWithValue(worker),
+    ]);
+    addTearDown(c.dispose);
+    final queue = c.read(downloadQueueProvider.notifier);
+    await queue.enqueue(_track);
+    for (var i = 0; i < 100 && worker.startedBatches.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    final id = c.read(downloadQueueProvider).single.itemId;
+    expect(worker.startedBatches.single.single['item_id'], id);
+    queue.remove(id);
+    expect(worker.cancelledItems, [id]);
+    expect(c.read(downloadQueueProvider), isEmpty);
+    worker.report(paused: false, running: false);
   });
 
   test('local pause and resume survive stale snapshots until native acknowledges', () async {

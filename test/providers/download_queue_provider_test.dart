@@ -500,7 +500,7 @@ void main() {
         expect(json['filename_format'], sample.template);
         expect(json['disc_number'], sample.disc);
         expect(json['output_dir'], '/fake/downloads/Artist/Album');
-        expect(bridge.duplicateDirCalls, List.filled(2, '/fake/downloads/Artist/Album'));
+        expect(bridge.duplicateDirCalls, ['/fake/downloads/Artist/Album']);
       });
     }
 
@@ -513,7 +513,7 @@ void main() {
       await _pump();
       expect(bridge.downloadCalls.single.outputDir,
         '/fake/downloads/Test Album/LOSSLESS');
-      expect(bridge.duplicateDirCalls, List.filled(2, bridge.downloadCalls.single.outputDir));
+      expect(bridge.duplicateDirCalls, [bridge.downloadCalls.single.outputDir]);
     });
 
     test('persisted folder rules reach queue requests and duplicate lookup', () async {
@@ -536,7 +536,7 @@ void main() {
       expect(json['filename_format'], '{title}');
       expect(json['album_artist'], 'Album');
       expect(json['artist_name'], 'Track, Guest');
-      expect(bridge.duplicateDirCalls, List.filled(2, json['output_dir']));
+      expect(bridge.duplicateDirCalls, [json['output_dir']]);
     });
     test('custom templates and tags share the duplicate pre-check directory', () async {
       final bridge = _FakeBridge();
@@ -553,7 +553,7 @@ void main() {
       await _pump();
       final json = bridge.downloadCalls.single.toJson();
       expect(json['output_dir'], '/fake/downloads/Artist/Album (2026)');
-      expect(bridge.duplicateDirCalls, List.filled(2, json['output_dir']));
+      expect(bridge.duplicateDirCalls, [json['output_dir']]);
       expect(json['filename_format'], '{disc}-{track}. {title} - {artist}');
       expect(json['artist_tag_mode'], 'split_vorbis');
       expect(json['metadata_separators']['artist'], '; ');
@@ -810,6 +810,40 @@ void main() {
     });
 
     group('duplicate detection', () {
+      test('retry all preserves a failed row if its recording is already active', () async {
+        final bridge = _FakeBridge()..downloadResult = {'success': false, 'error': 'Offline'};
+        final c = _makeContainer(bridge);
+        addTearDown(c.dispose);
+        final queue = c.read(downloadQueueProvider.notifier);
+        await queue.enqueue(_track);
+        await _pump();
+        await queue.enqueue(_track);
+        await _pump();
+        final failed = c.read(downloadQueueProvider);
+        expect(failed.map((e) => e.status), everyElement('failed'));
+        expect(failed, hasLength(2));
+
+        await queue.pause();
+        queue.retryAllFailed();
+        final entries = c.read(downloadQueueProvider);
+        expect(entries, hasLength(2));
+        expect(entries.where((e) => e.status == 'queued'), hasLength(1));
+        expect(entries.where((e) => e.status == 'failed').single.itemId, failed.last.itemId);
+      });
+
+      test('bulk admits rows without waiting for any index probe', () async {
+        final bridge = _FakeBridge();
+        final c = _makeContainer(bridge);
+        addTearDown(c.dispose);
+        final queue = c.read(downloadQueueProvider.notifier);
+        await queue.pause();
+        final tracks = List.generate(300, (i) =>
+            Track(id: 'track-$i', name: 'Song $i', artists: 'Artist', isrc: 'ISRC$i'));
+        expect(await queue.enqueueBatch(tracks), (added: 300, downloaded: 0, queued: 0));
+        expect(c.read(downloadQueueProvider), hasLength(300));
+        expect(bridge.duplicateDirCalls, isEmpty);
+      });
+
       test('concurrent enqueue skips active ID and normalized ISRC', () async {
         final bridge = _FakeBridge();
         final c = _makeContainer(bridge);
@@ -827,7 +861,7 @@ void main() {
         expect(c.read(downloadQueueProvider).first.playlistName, 'Mix');
       });
 
-      test('skips enqueue without calling download when ISRC is indexed',
+      test('single enqueue shows a row before the worker marks it indexed',
           () async {
         final bridge = _FakeBridge();
         bridge.duplicateIsrc = 'USUM71400101'; // matches trackWithIsrc.isrc
@@ -841,8 +875,17 @@ void main() {
           isrc: 'USUM71400101',
         );
 
-        await c.read(downloadQueueProvider.notifier).enqueue(trackWithIsrc);
-        expect(c.read(downloadQueueProvider), isEmpty);
+        final queue = c.read(downloadQueueProvider.notifier);
+        await queue.pause();
+        expect(await queue.enqueue(trackWithIsrc), isTrue);
+        expect(await queue.enqueue(trackWithIsrc), isFalse);
+        expect(c.read(downloadQueueProvider).single.status, 'queued');
+        expect(bridge.duplicateDirCalls, isEmpty);
+        await queue.resume();
+        await _pump();
+        final entry = c.read(downloadQueueProvider).single;
+        expect(entry.status, 'done');
+        expect(entry.alreadyInLibrary, isTrue);
         expect(bridge.downloadCalls, isEmpty);
       });
 
@@ -867,7 +910,7 @@ void main() {
         await _pump();
 
         expect(bridge.duplicateDirCalls,
-            List.filled(2, '/fake/downloads/Test Artist/Test Album'));
+            ['/fake/downloads/Test Artist/Test Album']);
         expect(bridge.downloadCalls.single.toJson()['download_root'], '/fake/downloads');
         expect(bridge.downloadCalls.single.toJson()['output_dir'],
             '/fake/downloads/Test Artist/Test Album');

@@ -391,6 +391,10 @@ class MainActivity : FlutterActivity() {
             )
             true to null
         }
+        "cancelNativeDownloadWorkerItem" -> {
+            DownloadForegroundService.cancelItem(applicationContext, call.argument<String>("itemId")!!)
+            true to null
+        }
         "pauseNativeDownloadWorker", "resumeNativeDownloadWorker" -> {
             DownloadForegroundService.setPaused(applicationContext, call.method == "pauseNativeDownloadWorker")
             true to null

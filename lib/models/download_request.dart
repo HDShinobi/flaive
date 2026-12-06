@@ -7,7 +7,7 @@ class DownloadRequest {
       filenameFormat, downloadRoot;
   final int? durationMs, trackNumber, discNumber, totalTracks, totalDiscs;
   final bool useExtensions, useFallback, embedMetadata, embedMaxQualityCover,
-      embedLyrics, writeLrcSidecar, redownloadFakeHiRes;
+      embedLyrics, writeLrcSidecar, redownloadFakeHiRes, saveFolderCover;
 
   /// Tells the engine/extension we want a container we can read as lossless.
   /// Set when the picked quality is FLAC and the source is known to deliver it
@@ -52,6 +52,7 @@ class DownloadRequest {
     this.embedMaxQualityCover = true,
     this.embedLyrics = true,
     this.writeLrcSidecar = false,
+    this.saveFolderCover = false,
     this.redownloadFakeHiRes = false,
     this.autoConvertDownloads = false,
     this.autoConvertFormat = 'flac',
@@ -119,6 +120,7 @@ class DownloadRequest {
         'embed_max_quality_cover': embedMaxQualityCover,
         'embed_lyrics': embedLyrics,
         'write_lrc_sidecar': writeLrcSidecar,
+        'save_folder_cover': saveFolderCover,
         'redownload_fake_hires': redownloadFakeHiRes,
         'auto_convert_downloads': autoConvertDownloads,
         'auto_convert_format': autoConvertFormat,

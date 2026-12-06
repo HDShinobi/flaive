@@ -195,6 +195,8 @@
     }
   },
   "batchSkippedDownloaded": "Bỏ qua {count} bài đã tải",
+  "alreadyInDownloadQueue": "Đã có trong hàng đợi",
+  "saveFolderCoverTitle": "Lưu ảnh bìa thành folder.jpg",
   "batchSkippedQueued": "Bỏ qua {count} bài đã có trong hàng đợi",
   "queueNotFoundOnProvider": "Không tìm thấy trên {provider}",
   "queueNotFoundOnSources": "Không tìm thấy trên {count} nguồn",

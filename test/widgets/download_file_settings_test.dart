@@ -29,6 +29,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final cover = find.widgetWithText(SwitchListTile, 'Save album cover as folder.jpg');
+    expect(tester.widget<SwitchListTile>(cover).value, isFalse);
+    await tester.tap(cover);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(cover).value, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('save_folder_cover'), isTrue);
     expect(find.text('Use album artist for folders'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Single filename template'), 200);
     await tester.ensureVisible(find.widgetWithText(ListTile, 'Single filename template'));

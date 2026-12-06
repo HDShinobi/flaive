@@ -12,6 +12,46 @@ class DownloadChoice {
   final String? quality;
 }
 
+Future<void> showDownloadAdmission(
+  BuildContext context,
+  Future<bool> admission, {
+  bool showStarted = true,
+}) async {
+  final t = AppLocalizations.of(context);
+  String? message;
+  var duration = const Duration(seconds: 4);
+  try {
+    if (!await admission) {
+      message = t.alreadyInDownloadQueue;
+      duration = const Duration(seconds: 2);
+    } else if (showStarted) {
+      message = t.downloadStarted;
+    }
+  } catch (_) {
+    message = t.downloadFailed;
+  }
+  if (context.mounted && message != null) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message), duration: duration));
+  }
+}
+
+void showBatchDownloadResult(
+  BuildContext context,
+  ({int added, int downloaded, int queued}) result,
+) {
+  final t = AppLocalizations.of(context);
+  final messages = [
+    if (result.added > 0) t.batchAddedToQueue(result.added),
+    if (result.downloaded > 0) t.batchSkippedDownloaded(result.downloaded),
+    if (result.queued > 0) t.batchSkippedQueued(result.queued),
+  ];
+  if (messages.isNotEmpty) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(messages.join(' · '))));
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Quality options (label, tech description, short key)
 // ---------------------------------------------------------------------------

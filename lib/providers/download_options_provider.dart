@@ -100,6 +100,10 @@ final writeLrcSidecarProvider = NotifierProvider<_BoolPrefNotifier, bool>(
   () => _BoolPrefNotifier('write_lrc_sidecar', false),
 );
 
+final saveFolderCoverProvider = NotifierProvider<_BoolPrefNotifier, bool>(
+  () => _BoolPrefNotifier('save_folder_cover', false),
+);
+
 // ---------------------------------------------------------------------------
 // Folder organization — how downloads are grouped under the download directory.
 // ---------------------------------------------------------------------------

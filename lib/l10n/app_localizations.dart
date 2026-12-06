@@ -998,6 +998,18 @@ abstract class AppLocalizations {
   /// **'Skipped {count} already downloaded'**
   String batchSkippedDownloaded(int count);
 
+  /// No description provided for @alreadyInDownloadQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Already in queue'**
+  String get alreadyInDownloadQueue;
+
+  /// No description provided for @saveFolderCoverTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save album cover as folder.jpg'**
+  String get saveFolderCoverTitle;
+
   /// No description provided for @batchSkippedQueued.
   ///
   /// In en, this message translates to:

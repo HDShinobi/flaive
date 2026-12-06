@@ -18,6 +18,7 @@ import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
@@ -25,11 +26,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import xyz.losslessmusic.app.engine.Engines
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Foreground service that keeps downloads running when the app is
@@ -54,11 +57,16 @@ class DownloadForegroundService : Service() {
         private const val SNAPSHOT_FILE = "native_download_worker_snapshot.json"
         private const val ACTION_PAUSE = "xyz.losslessmusic.app.action.PAUSE"
         private const val ACTION_RESUME = "xyz.losslessmusic.app.action.RESUME"
+        private const val ACTION_CANCEL = "xyz.losslessmusic.app.action.CANCEL"
+        private const val EXTRA_ITEM_ID = "item_id"
         private const val ACTION_START_QUEUE = "xyz.losslessmusic.app.action.START_QUEUE"
         private const val EXTRA_REQUESTS_JSON = "requests_json"
         private const val EXTRA_SETTINGS_JSON = "settings_json"
 
         @Volatile private var isRunning = false
+        private val snapshotLock = Any()
+        private val nextSnapshotGeneration = AtomicLong()
+        private var lastSnapshotGeneration = 0L
 
         fun start(context: Context) {
             val intent = Intent(context, DownloadForegroundService::class.java)
@@ -99,6 +107,11 @@ class DownloadForegroundService : Service() {
             }
         }
 
+        fun cancelItem(context: Context, itemId: String) {
+            context.startService(Intent(context, DownloadForegroundService::class.java)
+                .setAction(ACTION_CANCEL).putExtra(EXTRA_ITEM_ID, itemId))
+        }
+
         fun setPaused(context: Context, paused: Boolean) {
             context.startService(Intent(context, DownloadForegroundService::class.java)
                 .setAction(if (paused) ACTION_PAUSE else ACTION_RESUME))
@@ -128,6 +141,9 @@ class DownloadForegroundService : Service() {
     )
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val commands = DownloadServiceCommands(serviceScope, Dispatchers.Main.immediate)
+    private var lastHandledStartId = 0
+    @Volatile private var snapshotGeneration = 0L
     private var wakeLock: PowerManager.WakeLock? = null
     private var notifTitle = "Downloading..."
     private var notifText = ""
@@ -136,9 +152,9 @@ class DownloadForegroundService : Service() {
     @Volatile private var currentRunId = ""
     private val workerItems = mutableListOf<NativeWorkerItemState>()
     private val workerItemsLock = Any()
-    private var workerJob: Job? = null
+    @Volatile private var workerJob: Job? = null
     @Volatile private var workerStopped = true
-    private var gate = NativeQueueGate(1)
+    @Volatile private var gate = NativeQueueGate(1)
     private var wifiOnly = false
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var networkFallbackJob: Job? = null
@@ -164,42 +180,46 @@ class DownloadForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // The OS restarting us with no pending work (e.g. after killing the
-        // process under memory pressure) -- bail out cleanly rather than
-        // touching Engines.current from a process where Dart never initialized
-        // anything (extensions, app version, etc.).
-        if (intent == null) {
-            stopForegroundService()
-            return START_NOT_STICKY
+        val action = intent?.action
+        if (action == ACTION_START || action == ACTION_START_QUEUE) {
+            // Android's foreground deadline starts before the command is parsed.
+            startForegroundService()
         }
-
-        when (intent.action) {
-            ACTION_PAUSE, ACTION_RESUME -> {
-                if (workerJob?.isActive != true) {
-                    // startId-scoped: never tear down a START_QUEUE queued behind us.
-                    stopSelf(startId)
-                    return START_NOT_STICKY
+        commands.submit {
+            lastHandledStartId = startId
+            when (action) {
+                ACTION_PAUSE, ACTION_RESUME -> {
+                    if (workerJob?.isActive == true) {
+                        gate.setPaused(action == ACTION_PAUSE)
+                        withContext(Dispatchers.IO) { refreshQueueState() }
+                    } else {
+                        stopQueue(startId)
+                    }
                 }
-                gate.setPaused(intent.action == ACTION_PAUSE)
-                refreshQueueState()
-            }
-            ACTION_START -> startForegroundService()
-            ACTION_STOP -> stopForegroundService()
-            ACTION_UPDATE -> {
-                notifTitle = intent.getStringExtra(EXTRA_TITLE) ?: notifTitle
-                notifText = intent.getStringExtra(EXTRA_TEXT) ?: notifText
-                notifProgress = intent.getLongExtra(EXTRA_PROGRESS, notifProgress)
-                notifTotal = intent.getLongExtra(EXTRA_TOTAL, notifTotal)
-                if (isRunning) {
-                    ensureWakeLock()
-                    getSystemService(NotificationManager::class.java)
-                        .notify(NOTIFICATION_ID, buildNotification())
+                ACTION_CANCEL -> {
+                    val itemId = intent?.getStringExtra(EXTRA_ITEM_ID).orEmpty()
+                    if (itemId.isNotEmpty()) {
+                        withContext(Dispatchers.IO) { Engines.current.cancelDownload(itemId) }
+                    }
+                    if (workerJob == null) stopQueue(startId)
                 }
-            }
-            ACTION_START_QUEUE -> {
-                val requestsJson = intent.getStringExtra(EXTRA_REQUESTS_JSON) ?: "[]"
-                val settingsJson = intent.getStringExtra(EXTRA_SETTINGS_JSON) ?: "{}"
-                startQueueInternal(requestsJson, settingsJson)
+                ACTION_START -> startForegroundService()
+                ACTION_STOP, null -> stopQueue(startId)
+                ACTION_UPDATE -> {
+                    val update = requireNotNull(intent)
+                    notifTitle = update.getStringExtra(EXTRA_TITLE) ?: notifTitle
+                    notifText = update.getStringExtra(EXTRA_TEXT) ?: notifText
+                    notifProgress = update.getLongExtra(EXTRA_PROGRESS, notifProgress)
+                    notifTotal = update.getLongExtra(EXTRA_TOTAL, notifTotal)
+                    if (isRunning) {
+                        ensureWakeLock()
+                        getSystemService(NotificationManager::class.java)
+                            .notify(NOTIFICATION_ID, buildNotification())
+                    }
+                }
+                ACTION_START_QUEUE -> {
+                    startQueueInternal(requireNotNull(intent))
+                }
             }
         }
         return START_NOT_STICKY
@@ -241,30 +261,33 @@ class DownloadForegroundService : Service() {
         }
     }
 
-    @Synchronized
-    private fun stopForegroundService() {
-        // Stop processing further queued items, but deliberately do NOT call
-        // Engines.current.cancelDownload() here. This runs on natural batch completion
-        // (runWorker's tail) as well as on forced stop, and cancelling the engine download for the
-        // current item leaves a stale "cancelled" entry in the backend's cancel
-        // map that poisons any later re-download of the SAME itemId (e.g. a
-        // rate-limit 429 retry, which re-queues the same item) — surfacing as a
-        // bogus "download cancelled" failure. Mirrors SpotiFLAC's DownloadService,
-        // which cancels the engine download only on an explicit user pause/cancel. Explicit user
-        // cancellation still works: it goes through the Dart remove() path, which
-        // calls Engines.current.cancelDownload() directly.
-        if (!workerStopped) {
-            workerStopped = true
-            synchronized(workerItemsLock) { workerItems.forEach { it.requeueOnStop() } }
-            writeSnapshot(isRunning = false)
-        }
+    private fun stopWorker(): Boolean {
+        // Stop admissions without cancelling engine IDs. A queued cancellation
+        // in the engine would otherwise poison a retry using the same item ID.
+        val hadRun = !workerStopped
+        workerStopped = true
         workerJob?.cancel()
         workerJob = null
-        isRunning = false
         unregisterNetworkCallback()
-        releaseWakeLock()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        return hadRun
+    }
+
+    private fun writeStoppedSnapshot() {
+        synchronized(workerItemsLock) { workerItems.forEach { it.requeueOnStop() } }
+        writeSnapshot(isRunning = false)
+    }
+
+    private suspend fun stopQueue(startId: Int) {
+        val hadRun = stopWorker()
+        if (hadRun) {
+            withContext(Dispatchers.IO + NonCancellable) { writeStoppedSnapshot() }
+        }
+        // A later START_QUEUE may already have promoted this service.
+        if (stopSelfResult(startId)) {
+            isRunning = false
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            releaseWakeLock()
+        }
     }
 
     private fun parseRequests(requestsJson: String): List<WorkerRequest> {
@@ -287,18 +310,28 @@ class DownloadForegroundService : Service() {
         return out
     }
 
-    private fun startQueueInternal(requestsJson: String, settingsJson: String) {
-        val requests = try {
-            parseRequests(requestsJson)
-        } catch (e: Exception) {
-            android.util.Log.w("DownloadForegroundService", "Invalid requests JSON: ${e.message}")
+    private suspend fun startQueueInternal(intent: Intent) {
+        // A second START_QUEUE never replaces a batch that is still running.
+        if (workerJob?.isActive == true) return
+        val parsed = withContext(Dispatchers.IO) {
+            try {
+                val requests = parseRequests(intent.getStringExtra(EXTRA_REQUESTS_JSON) ?: "[]")
+                val settings = runCatching {
+                    JSONObject(intent.getStringExtra(EXTRA_SETTINGS_JSON) ?: "{}")
+                }.getOrElse { JSONObject() }
+                settings to requests
+            } catch (e: Exception) {
+                android.util.Log.w("DownloadForegroundService", "Invalid requests JSON: ${e.message}")
+                null
+            }
+        }
+        if (parsed == null || parsed.second.isEmpty()) {
+            stopQueue(lastHandledStartId)
             return
         }
-        if (requests.isEmpty()) return
-
-        // A second START_QUEUE must never replace a batch whose blocking engine calls are alive.
-        if (workerJob?.isActive == true) return
-        val settings = try { JSONObject(settingsJson) } catch (_: Exception) { JSONObject() }
+        val (settings, requests) = parsed
+        val generation = nextSnapshotGeneration.incrementAndGet()
+        snapshotGeneration = generation
         currentRunId = settings.optString("run_id", "")
         gate = NativeQueueGate(settings.optInt("concurrent_downloads", 1))
         gate.setPaused(settings.optBoolean("is_paused", false))
@@ -307,17 +340,28 @@ class DownloadForegroundService : Service() {
         waitingLabel = settings.optString("waiting_wifi_label", "Waiting for Wi-Fi")
         pauseLabel = settings.optString("pause_label", "Pause")
         resumeLabel = settings.optString("resume_label", "Resume")
-        workerStopped = false
-        synchronized(workerItemsLock) {
-            workerItems.clear()
-            workerItems.addAll(requests.map { NativeWorkerItemState(itemId = it.itemId) })
+        withContext(Dispatchers.IO) {
+            synchronized(workerItemsLock) {
+                workerItems.clear()
+                workerItems.addAll(requests.map { NativeWorkerItemState(itemId = it.itemId) })
+            }
         }
+        workerStopped = false
         registerNetworkCallback()
         startForegroundService()
-        writeSnapshot(isRunning = true)
+        withContext(Dispatchers.IO) { writeSnapshot(isRunning = true) }
 
-        workerJob?.cancel()
-        workerJob = serviceScope.launch { runWorker(requests) }
+        workerJob = serviceScope.launch {
+            try {
+                runWorker(requests)
+            } finally {
+                commands.submit {
+                    if (snapshotGeneration == generation && !workerStopped) {
+                        stopQueue(lastHandledStartId)
+                    }
+                }
+            }
+        }
     }
 
     private fun updateItem(itemId: String, update: (NativeWorkerItemState) -> Unit) {
@@ -354,8 +398,6 @@ class DownloadForegroundService : Service() {
                 writeSnapshot(isRunning = true)
             }
         }
-        writeSnapshot(isRunning = false)
-        stopForegroundService()
     }
 
     private val outputPostProcessor = OutputPostProcessor()
@@ -457,6 +499,8 @@ class DownloadForegroundService : Service() {
                     android.util.Log.w("DownloadForegroundService", "Replacement ISRC reindex failed", e)
                 }
             }
+            currentCoroutineContext().ensureActive()
+            FolderCoverWriter.maybeWrite(convertedPath, JSONObject(conversionRequest))
             convertedPath
         }
 
@@ -606,10 +650,13 @@ class DownloadForegroundService : Service() {
         }
     }
 
-    @Synchronized
-    private fun writeSnapshot(isRunning: Boolean) {
+    private fun writeSnapshot(isRunning: Boolean) = synchronized(snapshotLock) {
+        // Timeout cleanup can outlive this Service instance.
+        val generation = snapshotGeneration
+        if (generation < lastSnapshotGeneration) return@synchronized
+        lastSnapshotGeneration = generation
         // A blocking engine call may return after stop cancelled its coroutine.
-        if (isRunning && workerStopped) return
+        if (isRunning && workerStopped) return@synchronized
         val pauseReason = gate.pauseReason
         val snapshot = JSONObject()
             .put("run_id", currentRunId)
@@ -665,23 +712,26 @@ class DownloadForegroundService : Service() {
         return builder.build()
     }
 
-    override fun onDestroy() {
-        // Never cancel engine downloads for active items here (see stopForegroundService):
-        // a stale cancel entry would poison a later re-download of the same
-        // itemId. Cancelling the coroutine scope stops further processing; any
-        // in-flight native download simply runs to completion on its own thread.
-        stopForegroundService()
+    private fun finishService() {
+        commands.close()
+        val hadRun = stopWorker()
         serviceScope.cancel()
         isRunning = false
+        releaseWakeLock()
+        // Android may call onDestroy immediately after stopSelf. The stopped
+        // snapshot must outlive the service's cancelled worker scope.
+        if (hadRun) CoroutineScope(Dispatchers.IO).launch { writeStoppedSnapshot() }
+    }
+
+    override fun onDestroy() {
+        finishService()
         super.onDestroy()
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        // Android 15+ dataSync foreground services get a 6-hour cumulative
-        // runtime limit per 24h. Publish the stopped run with unfinished items
-        // queued so Dart can release its poll and resume on the next admission.
-        android.util.Log.w("DownloadForegroundService", "Foreground service timeout reached; stopping.")
-        stopForegroundService()
+        stopSelf()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        finishService()
     }
 
     // Deliberately not overriding onTaskRemoved(): the whole point of this

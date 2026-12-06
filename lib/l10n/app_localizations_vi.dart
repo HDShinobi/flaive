@@ -479,6 +479,12 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
+  String get alreadyInDownloadQueue => 'Đã có trong hàng đợi';
+
+  @override
+  String get saveFolderCoverTitle => 'Lưu ảnh bìa thành folder.jpg';
+
+  @override
   String batchSkippedQueued(int count) {
     return 'Bỏ qua $count bài đã có trong hàng đợi';
   }

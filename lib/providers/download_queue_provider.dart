@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/download_progress.dart';
@@ -19,6 +21,7 @@ import '../services/download_cover_resolver.dart';
 import '../services/download_templates.dart';
 import '../services/download_paths.dart';
 import '../services/ffmpeg_metadata_service.dart';
+import '../services/folder_cover_writer.dart';
 import '../services/native_download_worker.dart';
 import '../services/history_database.dart';
 import '../util/queue_view.dart';
@@ -98,6 +101,36 @@ class DownloadEntry {
     this.replacedFakeHiRes = false,
     this.bypassDuplicateCheck = false,
   });
+
+  factory DownloadEntry._fromFailedJson(Map<String, dynamic> json) =>
+      DownloadEntry(
+        track: Track.fromJson(json['track'] as Map<String, dynamic>),
+        itemId: json['item_id'] as String,
+        status: 'failed',
+        progress: 0,
+        bytesReceived: 0,
+        service: json['service'] as String?,
+        quality: json['quality'] as String?,
+        playlistName: json['playlist_name'] as String?,
+        error: json['error'] as String?,
+        errorType: json['error_type'] as String?,
+        providersTried: json['providers_tried'] as int?,
+        verificationService: json['verification_service'] as String?,
+        bypassDuplicateCheck: json['bypass_duplicate_check'] == true,
+      );
+
+  Map<String, dynamic> _failedJson() => {
+    'track': track.toJson(),
+    'item_id': itemId,
+    'service': service,
+    'quality': quality,
+    'playlist_name': playlistName,
+    'error': error,
+    'error_type': errorType,
+    'providers_tried': providersTried,
+    'verification_service': verificationService,
+    'bypass_duplicate_check': bypassDuplicateCheck,
+  };
 
   DownloadEntry copyWith({
     String? status,
@@ -204,6 +237,11 @@ final canDownloadAnywayProvider = FutureProvider.autoDispose.family<bool, String
 });
 
 class DownloadQueueController extends Notifier<List<DownloadEntry>> {
+  static const _failedDownloadsKey = 'failed_download_queue';
+  SharedPreferences? _failedPreferences;
+  List<String> _savedFailures = const [];
+  Future<void> _failedWrite = Future.value();
+
   final _coverResolver = DownloadCoverResolver();
   final Map<String, Sample> _samples = {};
   final Map<String, Set<String>> _loggedLifecycleEvents = {};
@@ -274,13 +312,78 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         next.whenData(_merge);
       },
     );
+    listenSelf((_, next) => _persistFailed(next));
+    unawaited(_restoreFailed());
     return [];
   }
 
-  Future<void> enqueue(Track track, {String? service, String? quality, String? playlistName,
+  Future<void> _restoreFailed() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (!ref.mounted) return;
+      final saved = preferences.getStringList(_failedDownloadsKey) ?? [];
+      final restored = <DownloadEntry>[];
+      final worker = ref.read(nativeDownloadWorkerProvider);
+      final completed = <String>{};
+      if (saved.isNotEmpty && worker.isAvailable) {
+        try {
+          final snapshot = await worker.getSnapshot();
+          completed.addAll(snapshot?.items.where((item) => item.status == 'done')
+              .map((item) => item.itemId) ?? const []);
+        } catch (e) {
+          debugPrint('[DownloadQueue] startup snapshot unavailable: $e');
+        }
+      }
+      if (!ref.mounted) return;
+
+      final knownIds = {...completed, ...state.map((entry) => entry.itemId)};
+      for (final row in saved) {
+        try {
+          final entry = DownloadEntry._fromFailedJson(
+            jsonDecode(row) as Map<String, dynamic>);
+          if (entry.itemId.isEmpty || !knownIds.add(entry.itemId)) continue;
+          restored.add(entry);
+          ref.read(downloadLabelsProvider.notifier).put(entry.itemId, entry.track);
+        } catch (e) {
+          debugPrint('[DownloadQueue] invalid saved failure: $e');
+        }
+      }
+      _savedFailures = saved;
+      _failedPreferences = preferences;
+      if (restored.isNotEmpty) state = [...state, ...restored];
+      _persistFailed(state);
+    } catch (e) {
+      debugPrint('[DownloadQueue] failed queue restore unavailable: $e');
+    }
+  }
+
+  void _persistFailed(List<DownloadEntry> entries) {
+    final preferences = _failedPreferences;
+    if (preferences == null) return;
+    final saved = [
+      for (final entry in entries)
+        if (entry.status == 'failed') jsonEncode(entry._failedJson()),
+    ];
+    if (listEquals(_savedFailures, saved)) return;
+    _savedFailures = saved;
+    _failedWrite = _failedWrite.then((_) async {
+      try {
+        if (!await preferences.setStringList(_failedDownloadsKey, saved)) {
+          debugPrint('[DownloadQueue] failed queue write was rejected');
+        }
+      } catch (e) {
+        debugPrint('[DownloadQueue] failed queue write unavailable: $e');
+      }
+    });
+  }
+
+  Future<bool> enqueue(Track track, {String? service, String? quality, String? playlistName,
       bool bypassDuplicateCheck = false}) async {
-    await enqueueBatch([track], service: service, quality: quality,
-      playlistName: playlistName, bypassDuplicateCheck: bypassDuplicateCheck);
+    if (_alreadyQueued(track)) return false;
+    _addQueued(track, service: service, quality: quality, playlistName: playlistName,
+      bypassDuplicateCheck: bypassDuplicateCheck);
+    unawaited(_processQueue());
+    return true;
   }
 
   bool _alreadyQueued(Track track) {
@@ -314,28 +417,25 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     if (candidates.isEmpty) return (added: added, downloaded: downloaded, queued: queued);
 
     List<HistoryEntry?>? history;
-    String? dir;
     if (!bypassDuplicateCheck) {
       try {
+        await Future.wait([
+          ref.read(folderOrganizationProvider.notifier).ready,
+          ref.read(folderRulesReadyProvider.future),
+          ref.read(filenameTemplateProvider.notifier).ready,
+          ref.read(albumFolderTemplateProvider.notifier).ready,
+        ]);
+        if (!ref.mounted) return (added: added, downloaded: downloaded, queued: queued);
+        final root = await ref.read(downloadDirProvider.future);
+        if (!ref.mounted) return (added: added, downloaded: downloaded, queued: queued);
+        final targets = [
+          for (final track in candidates)
+            _resolveOutputTarget(root, track, quality: quality, playlistName: playlistName).dir,
+        ];
         final db = await ref.read(historyDatabaseProvider.future);
-        history = await db.findBatch(candidates, strict: true);
+        history = await db.findBatch(candidates, strict: true, directories: targets);
       } catch (e) {
         debugPrint('[DownloadQueue] history precheck unavailable: $e');
-      }
-      if (ref.mounted && candidates.indexed.any((candidate) =>
-          history?[candidate.$1] == null &&
-          candidate.$2.isrc?.trim().isNotEmpty == true)) {
-        try {
-          await Future.wait([
-            ref.read(folderOrganizationProvider.notifier).ready,
-            ref.read(folderRulesReadyProvider.future),
-            ref.read(filenameTemplateProvider.notifier).ready,
-            ref.read(albumFolderTemplateProvider.notifier).ready,
-          ]);
-          if (ref.mounted) dir = await ref.read(downloadDirProvider.future);
-        } catch (_) {
-          // The worker still handles path errors and checks duplicates at download time.
-        }
       }
     }
 
@@ -347,19 +447,6 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       }
       if (history?[i] != null) {
         downloaded++;
-        continue;
-      }
-      if (dir != null && track.isrc?.trim().isNotEmpty == true) {
-        final target = _resolveOutputTarget(dir, track, quality: quality, playlistName: playlistName);
-        if (await _indexedDuplicate(track, target.dir) != null) {
-          downloaded++;
-          continue;
-        }
-      }
-      // Another enqueue may have admitted the same recording during the lookup.
-      if (!ref.mounted) break;
-      if (_alreadyQueued(track)) {
-        queued++;
         continue;
       }
       _addQueued(track, service: service, quality: quality, playlistName: playlistName,
@@ -426,6 +513,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         ref.read(embedLyricsProvider.notifier).ready,
         ref.read(autoFallbackProvider.notifier).ready,
         ref.read(writeLrcSidecarProvider.notifier).ready,
+        ref.read(saveFolderCoverProvider.notifier).ready,
         ref.read(redownloadFakeHiResProvider.notifier).ready,
         ref.read(autoConvertDownloadsProvider.notifier).ready,
         ref.read(autoConvertFormatProvider.notifier).ready,
@@ -445,6 +533,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         await _runDartFallback(admitted.first);
       }
     } finally {
+      _activeWorker = null;
       _isProcessing = false;
       if (!continueProcessing) _coverResolver.clear();
       if (ref.mounted && continueProcessing) unawaited(_processQueue());
@@ -453,8 +542,17 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
 
   Future<List<DownloadEntry>> _historyPrecheck(List<DownloadEntry> entries) async {
     try {
+      if (entries.every((e) => e.bypassDuplicateCheck)) return entries;
+      final root = await ref.read(downloadDirProvider.future);
+      if (!ref.mounted) return [];
+      final directories = [
+        for (final entry in entries)
+          _resolveOutputTarget(root, entry.track, quality: entry.quality,
+            playlistName: entry.playlistName).dir,
+      ];
       final db = await ref.read(historyDatabaseProvider.future);
-      final matches = await db.findBatch(entries.map((e) => e.track).toList(), strict: true);
+      final matches = await db.findBatch(entries.map((e) => e.track).toList(),
+        strict: true, directories: directories);
       if (!ref.mounted) return [];
       final admitted = <DownloadEntry>[];
       for (var i = 0; i < entries.length; i++) {
@@ -537,7 +635,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
   /// [buildRelativeFolder]), so we resolve the directory here and hand it a flat
   /// template. The native engine adapter creates it at the download write
   /// boundary, after the duplicate precheck.
-  ({String dir, String template}) _resolveOutputTarget(
+  ({String dir, String template, bool isAlbumFolder}) _resolveOutputTarget(
     String baseDir,
     Track track, {
     String? quality,
@@ -620,6 +718,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       artistName: entry.track.artists,
       outputDir: target.dir,
       downloadRoot: dir,
+      saveFolderCover: target.isAlbumFolder && ref.read(saveFolderCoverProvider),
       bypassDuplicateCheck: entry.bypassDuplicateCheck,
       filenameFormat: target.template,
       albumName: entry.track.albumName,
@@ -711,6 +810,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     if (requests.isNotEmpty) {
       final runId = 'run_${DateTime.now().microsecondsSinceEpoch}';
       printAppLog(LogLevel.debug, 'Queue', 'Starting native batch: ${requests.length} items');
+      _activeWorker = worker;
       await worker.start(requests, runId: runId, settings: {
         'concurrent_downloads': ref.read(simultaneousDownloadsProvider),
         'wifi_only': ref.read(wifiOnlyProvider),
@@ -718,7 +818,6 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         // Notification labels come from the same selected locale as queue UI.
         ...ref.read(nativeQueueLabelsProvider),
       });
-      _activeWorker = worker;
       if (_manualPaused) await worker.pause();
 
       // Poll until the native worker reports it's done with this run. If it
@@ -804,8 +903,9 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
 
     // Native worker reported a rate-limit (HTTP 429) failure — give it one
     // delayed retry so the shared API's limit resets, instead of hard-failing.
-    for (final e in state) {
-      if (e.status == 'failed' &&
+    for (final item in snapshot.items) {
+      final e = visible.containsKey(item.itemId) ? byItemId[item.itemId] : null;
+      if (e != null && item.status == 'failed' && e.status == 'failed' &&
           isRateLimitError(e.error) &&
           !_rateLimitRetriedItemIds.contains(e.itemId)) {
         unawaited(_handleRateLimited(e.itemId, e.error ?? ''));
@@ -817,7 +917,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     // Late terminal snapshots may supply the error/service missing in progress.
     if ((entry.status == 'done' || entry.status == 'failed') &&
         entry.status != item.status &&
-        !(entry.status == 'done' && _existingLibraryPath(item.error) != null)) {
+        !(entry.status == 'done' && _existingLibraryPath(item.error) != null) &&
+        !(entry.status == 'failed' && item.status == 'done')) {
       return entry;
     }
     final existingPath = item.status == 'failed'
@@ -910,6 +1011,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         artistName: next.track.artists,
         outputDir: target.dir,
         downloadRoot: dir,
+        saveFolderCover: target.isAlbumFolder && ref.read(saveFolderCoverProvider),
         bypassDuplicateCheck: next.bypassDuplicateCheck,
         filenameFormat: target.template,
         albumName: next.track.albumName,
@@ -999,8 +1101,15 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
           coverUrl: finalCover,
           embedLyrics: embedLyrics,
         );
-        if (ref.read(writeLrcSidecarProvider)) {
+        if (req.writeLrcSidecar) {
           await _writeLrcSidecar(bridge, res, next.track);
+        }
+        if (req.saveFolderCover && res['already_exists'] != true) {
+          await writeFolderCover(
+            outputDir: req.outputDir,
+            filePath: res['file_path']?.toString(),
+            coverUrl: coverUrl ?? normalizeRemoteCover(res['cover_url']),
+          );
         }
       }
       _setStatus(
@@ -1224,9 +1333,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
 
   void _requeue(String itemId, {bool bypassDuplicateCheck = false}) {
     final entry = state.where((e) => e.itemId == itemId).firstOrNull;
-    if (entry == null) return;
+    if (entry == null || _alreadyQueued(entry.track)) return;
     _removeLocal(itemId);
-    if (_alreadyQueued(entry.track)) return;
     _addQueued(entry.track, service: entry.service, quality: entry.quality, playlistName: entry.playlistName,
       bypassDuplicateCheck: bypassDuplicateCheck || entry.bypassDuplicateCheck);
     unawaited(_processQueue());
@@ -1234,11 +1342,23 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
 
   void remove(String itemId) {
     _removeLocal(itemId);
-    // Best-effort cancel — ignore errors.
-    ref
-        .read(backendBridgeProvider)
-        .cancelDownload(itemId)
-        .catchError((_) {});
+    final worker = _activeWorker;
+    final bridge = ref.read(backendBridgeProvider);
+    unawaited(() async {
+      try {
+        if (worker != null) {
+          try {
+            await worker.cancelItem(itemId);
+            return;
+          } catch (_) {
+            // The service may already have stopped.
+          }
+        }
+        await bridge.cancelDownload(itemId);
+      } catch (_) {
+        // Cancellation is best effort.
+      }
+    }());
   }
 
   /// Returns the download state for a track by its [trackId].

@@ -137,6 +137,9 @@ class NativeDownloadWorker {
     return NativeWorkerSnapshot.fromJson(Map<String, dynamic>.from(jsonDecode(raw)));
   }
 
+  Future<void> cancelItem(String itemId) =>
+      _c.invokeMethod('cancelNativeDownloadWorkerItem', {'itemId': itemId});
+
   Future<void> pause() => _c.invokeMethod('pauseNativeDownloadWorker');
   Future<void> resume() => _c.invokeMethod('resumeNativeDownloadWorker');
 

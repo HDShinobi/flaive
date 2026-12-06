@@ -4,6 +4,32 @@ import 'package:lossless_music_download/services/download_paths.dart';
 import 'package:lossless_music_download/services/download_templates.dart';
 
 void main() {
+  test('folder-cover eligibility follows the resolved folder layout', () {
+    final album = DownloadTemplates.sample();
+    final single = DownloadTemplates.sample(singleRelease: true);
+    expect(resolveDownloadTarget('/dl', album, mode: FolderOrganization.artistAlbum).isAlbumFolder, isTrue);
+    expect(resolveDownloadTarget('/dl', album, mode: FolderOrganization.album,
+      playlistName: 'Mix', rules: const FolderRules(createPlaylistFolder: true),
+    ).isAlbumFolder, isTrue);
+    expect(resolveDownloadTarget('/dl', album, mode: FolderOrganization.none,
+      albumFolderTemplate: '{artist}/{album}',
+    ).isAlbumFolder, isTrue);
+    expect(resolveDownloadTarget('/dl', album, mode: FolderOrganization.none).isAlbumFolder, isFalse);
+    expect(resolveDownloadTarget('/dl', album, mode: FolderOrganization.artist).isAlbumFolder, isFalse);
+    expect(resolveDownloadTarget('/dl', album, mode: FolderOrganization.playlist,
+      playlistName: 'Mix', albumFolderTemplate: '{album}',
+    ).isAlbumFolder, isFalse);
+    expect(resolveDownloadTarget('/dl', album, mode: FolderOrganization.none,
+      playlistName: 'Mix', rules: const FolderRules(createPlaylistFolder: true),
+    ).isAlbumFolder, isFalse);
+    expect(resolveDownloadTarget('/dl', single, mode: FolderOrganization.artistAlbum,
+      rules: const FolderRules(separateSingles: true),
+    ).isAlbumFolder, isFalse);
+    expect(resolveDownloadTarget('/dl', album, mode: FolderOrganization.album,
+      albumFolderTemplate: '{artist}',
+    ).isAlbumFolder, isFalse);
+  });
+
   test('I5 flat playlist basenames distinguish artists regardless of disc', () {
     for (final mode in [FolderOrganization.none, FolderOrganization.playlist]) {
       expect(basenameTemplateFor(mode), '{artist} - {title}');
@@ -184,7 +210,8 @@ void main() {
         mode: FolderOrganization.artistAlbum,
         rules: const FolderRules(),
       );
-      expect(target, (dir: '/dl/$folder', template: template));
+      expect(target.dir, '/dl/$folder');
+      expect(target.template, template);
     }
   });
   const track = Track(

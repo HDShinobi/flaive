@@ -50,6 +50,11 @@ class DownloadFileSettingsScreen extends ConsumerWidget {
             ),
           ),
           SwitchListTile(
+            title: Text(t.saveFolderCoverTitle),
+            value: ref.watch(saveFolderCoverProvider),
+            onChanged: ref.read(saveFolderCoverProvider.notifier).set,
+          ),
+          SwitchListTile(
             title: Text(t.useAlbumArtistForFoldersTitle),
             value: rules.useAlbumArtistForFolders,
             onChanged: ref.read(useAlbumArtistForFoldersProvider.notifier).set,

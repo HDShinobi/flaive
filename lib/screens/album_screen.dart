@@ -214,9 +214,12 @@ class AlbumScreen extends ConsumerWidget {
     Track track,
     String playlistTitle,
   ) async {
+    final playlistName = args.resourceType == 'playlist' ? playlistTitle : null;
+    final queue = ref.read(downloadQueueProvider.notifier);
     final askBefore = ref.read(askBeforeDownloadProvider);
     if (!askBefore) {
-      unawaited(ref.read(downloadQueueProvider.notifier).enqueue(track, playlistName: args.resourceType == 'playlist' ? playlistTitle : null));
+      await showDownloadAdmission(context,
+        queue.enqueue(track, playlistName: playlistName), showStarted: false);
       return;
     }
     final sources = ref
@@ -228,10 +231,9 @@ class AlbumScreen extends ConsumerWidget {
     if (!context.mounted) return;
     final choice = await showDownloadSheet(context, track: track, sources: sources);
     if (!context.mounted || choice == null) return;
-    unawaited(ref
-        .read(downloadQueueProvider.notifier)
-        .enqueue(track, service: choice.sourceId, quality: choice.quality,
-          playlistName: args.resourceType == 'playlist' ? playlistTitle : null));
+    await showDownloadAdmission(context, queue.enqueue(track,
+      service: choice.sourceId, quality: choice.quality, playlistName: playlistName),
+      showStarted: false);
   }
 
   Future<void> _downloadAll(
@@ -262,17 +264,7 @@ class AlbumScreen extends ConsumerWidget {
       playlistName: args.resourceType == 'playlist' ? data.name : null,
     );
     if (!context.mounted) return;
-    final t = AppLocalizations.of(context);
-    final messages = [
-      if (result.added > 0) t.batchAddedToQueue(result.added),
-      if (result.downloaded > 0) t.batchSkippedDownloaded(result.downloaded),
-      if (result.queued > 0) t.batchSkippedQueued(result.queued),
-    ];
-    if (messages.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(messages.join(' · '))),
-      );
-    }
+    showBatchDownloadResult(context, result);
   }
 
   Future<void> _exportM3u8(BuildContext context, WidgetRef ref, AlbumData data) async {

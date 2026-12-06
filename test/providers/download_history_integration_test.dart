@@ -4,6 +4,8 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lossless_music_download/models/download_progress.dart';
 import 'package:lossless_music_download/models/download_request.dart';
 import 'package:lossless_music_download/models/track.dart';
@@ -41,9 +43,10 @@ class CountingHistoryDatabase extends HistoryDatabase {
   Future<List<HistoryEntry?>> findBatch(
     List<Track> tracks, {
     bool strict = false,
+    List<String>? directories,
   }) {
     prechecks++;
-    return super.findBatch(tracks, strict: strict);
+    return super.findBatch(tracks, strict: strict, directories: directories);
   }
 }
 
@@ -308,12 +311,112 @@ void main() {
     expect(entry.verificationService, 'tidal');
   });
 
+  for (final native in [false, true]) {
+    test('restores ${native ? 'native' : 'Dart'} failures and removes them on retry or clear', () async {
+      const track = Track(id: 'qobuz:42', name: 'Song', artists: 'Artist',
+        albumName: 'Album', discNumber: 2, playlistPosition: 4);
+      final worker = Worker('${dir.path}/none.flac')
+        ..withPath = true
+        ..error = 'No match'
+        ..errorType = 'not_found'
+        ..providersTried = 3;
+      bridge.result = {'success': false, 'error': 'No match', 'error_type': 'not_found',
+        'providers_tried': 3, 'service': 'tidal'};
+      container = setup(worker: native ? worker : null);
+      await container.read(downloadQueueProvider.notifier).enqueue(track,
+        service: 'qobuz', quality: 'cd', playlistName: 'Mix');
+      final prefs = await SharedPreferences.getInstance();
+      const key = 'failed_download_queue';
+      await waitFor(() => prefs.getStringList(key)?.length == 1);
+      final saved = prefs.getStringList(key)!;
+      final failedId = container.read(downloadQueueProvider).single.itemId;
+      container.dispose();
+
+      container = setup(worker: native ? worker : null);
+      await waitFor(() => container.read(downloadQueueProvider).isNotEmpty);
+      final restored = container.read(downloadQueueProvider).single;
+      expect(restored.itemId, failedId);
+      expect(restored.status, 'failed');
+      expect(restored.track.toJson(), track.toJson());
+      expect(restored.service, 'qobuz');
+      expect(restored.quality, 'cd');
+      expect(restored.playlistName, 'Mix');
+      expect(restored.error, 'No match');
+      expect(restored.errorType, 'not_found');
+      expect(restored.providersTried, 3);
+      expect(restored.verificationService, 'tidal');
+      expect(native ? worker.starts : bridge.downloads, 1);
+      final queue = container.read(downloadQueueProvider.notifier);
+      await queue.pause();
+      queue.retry(restored.itemId);
+      expect(container.read(downloadQueueProvider).single.status, 'queued');
+      await waitFor(() => prefs.getStringList(key)?.isEmpty == true);
+      container.dispose();
+
+      await prefs.setStringList(key, saved);
+      container = setup();
+      await waitFor(() => container.read(downloadQueueProvider).isNotEmpty);
+      container.read(downloadQueueProvider.notifier).remove(failedId);
+      await waitFor(() => prefs.getStringList(key)?.isEmpty == true);
+      expect(container.read(downloadQueueProvider), isEmpty);
+    });
+  }
+
+  test('startup discards a saved failure already completed by the native worker', () async {
+    const key = 'failed_download_queue';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(key, [
+      jsonEncode({'item_id': 'finished', 'track': song.toJson(), 'error': 'stale error'}),
+    ]);
+    final worker = Worker('${dir.path}/done.flac')
+      ..withPath = true
+      ..run = 'previous'
+      ..item = 'finished';
+    container = setup(worker: worker);
+    expect(container.read(downloadQueueProvider), isEmpty);
+    await waitFor(() => prefs.getStringList(key)?.isEmpty == true);
+    expect(container.read(downloadQueueProvider), isEmpty);
+    expect(worker.starts, 0);
+  });
+
+  for (final native in [false, true]) {
+    test('album cover intent reaches the ${native ? 'native' : 'Dart'} request', () async {
+      final folder = await Directory('${dir.path}/Artist/Album').create(recursive: true);
+      final audio = await File('${folder.path}/song.flac').writeAsString('audio');
+      final worker = Worker(audio.path)..withPath = true;
+      bridge.result = {'success': true, 'file_path': audio.path,
+        'cover_url': 'https://example.com/art.jpg'};
+      container = setup(worker: native ? worker : null);
+      final setting = container.read(saveFolderCoverProvider.notifier);
+      await setting.ready;
+      await setting.set(true);
+      final queue = container.read(downloadQueueProvider.notifier);
+      const track = Track(id: 'qobuz:cover', name: 'Song', artists: 'Artist', albumName: 'Album');
+      var requests = 0;
+      await http.runWithClient(() async {
+        await queue.enqueue(track);
+        await waitFor(() => container.read(downloadQueueProvider).single.status == 'done');
+      }, () => MockClient((request) async {
+        requests++;
+        expect(request.url.path, '/art.jpg');
+        return http.Response('cover', 200, headers: {'content-type': 'image/png'});
+      }));
+      final request = native ? worker.lastRequest : bridge.lastRequest?.toJson();
+      expect(request?['save_folder_cover'], isTrue);
+      if (!native) {
+        expect(requests, 1);
+        expect(await File('${folder.path}/folder.png').readAsString(), 'cover');
+        expect(await folder.list().length, 2);
+      }
+    });
+  }
+
   test('native startup fallback reuses history admission', () async {
     bridge.result = {'success': true};
     container = setup(worker: SilentWorker('${dir.path}/new.flac'));
     await container.read(downloadQueueProvider.notifier).enqueue(song);
     await waitFor(() => bridge.downloads == 1, seconds: 40);
-    expect(db.prechecks, 2); // Enqueue admission and native preflight only.
+    expect(db.prechecks, 1); // Native preflight only; fallback reuses admission.
   }, timeout: const Timeout(Duration(seconds: 45)));
 
   test(
@@ -639,8 +742,9 @@ void main() {
               isrc: 'RETRY',
             );
             final file = await File(
-              '${dir.path}/retry.flac',
-            ).writeAsString('audio');
+              '${dir.path}/Artist/retry.flac',
+            ).create(recursive: true);
+            await file.writeAsString('audio');
             final worker = Worker(file.path)
               ..withPath = true
               ..error = 'network error';
@@ -762,8 +866,9 @@ void main() {
       'history precheck prevents ${native ? 'native' : 'Dart'} work, missing file permits download',
       () async {
         final file = await File(
-          '${dir.path}/existing.flac',
-        ).writeAsString('audio');
+          '${dir.path}/Artist/existing.flac',
+        ).create(recursive: true);
+        await file.writeAsString('audio');
         await db.upsert(
           HistoryEntry(
             id: 'existing',
@@ -782,8 +887,19 @@ void main() {
         expect(bridge.downloads, 0);
         expect(worker.starts, 0);
         expect(container.read(downloadQueueProvider), isEmpty);
+        // A newer matching row in a different folder cannot mask the target.
+        final other = await File('${dir.path}/elsewhere.flac').writeAsString('audio');
+        await db.upsert(HistoryEntry(
+          id: 'elsewhere', track: song, service: 'qobuz', filePath: other.path,
+          downloadedAt: DateTime.now().add(const Duration(seconds: 1)),
+        ));
+        expect(await queue.enqueueBatch([song]), (added: 0, downloaded: 1, queued: 0));
+        expect(await queue.enqueue(song), isTrue);
+        expect(container.read(downloadQueueProvider).single.status, 'queued');
+        await waitFor(() => container.read(downloadQueueProvider).single.status == 'done');
+        expect(container.read(downloadQueueProvider).single.filePath, file.path);
         await file.delete();
-        await queue.enqueue(song);
+        expect(await queue.enqueueBatch([song]), (added: 1, downloaded: 0, queued: 0));
         await waitFor(() => (native ? worker.starts : bridge.downloads) == 1);
         expect(native ? worker.starts : bridge.downloads, 1);
       },

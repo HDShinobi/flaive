@@ -259,7 +259,6 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
   // ---- Download helpers ----
 
   Future<void> _showPickerSheet(BuildContext context, Track track) async {
-    final t = AppLocalizations.of(context);
     final queue = ref.read(downloadQueueProvider.notifier);
     final sources = ref
             .read(extensionsProvider)
@@ -271,31 +270,15 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
     final choice =
         await showDownloadSheet(context, track: track, sources: sources);
     if (!context.mounted || choice == null) return;
-    unawaited(queue
-        .enqueue(track, service: choice.sourceId, quality: choice.quality)
-        .catchError((_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(t.downloadFailed)));
-      }
-    }));
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(t.downloadStarted)));
+    await showDownloadAdmission(context,
+      queue.enqueue(track, service: choice.sourceId, quality: choice.quality));
   }
 
   Future<void> _quickDownload(BuildContext context, Track track) async {
-    final t = AppLocalizations.of(context);
     final queue = ref.read(downloadQueueProvider.notifier);
     final askBefore = ref.read(askBeforeDownloadProvider);
     if (!askBefore) {
-      unawaited(queue.enqueue(track).catchError((_) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(t.downloadFailed)));
-        }
-      }));
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(t.downloadStarted)));
+      await showDownloadAdmission(context, queue.enqueue(track));
       return;
     }
     await _showPickerSheet(context, track);
@@ -304,7 +287,6 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
   Future<void> _downloadTracks(
       BuildContext context, List<Track> tracks) async {
     if (tracks.isEmpty) return;
-    final t = AppLocalizations.of(context);
     final queue = ref.read(downloadQueueProvider.notifier);
     final sources = ref
             .read(extensionsProvider)
@@ -316,12 +298,10 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
     final choice =
         await showDownloadSheet(context, track: tracks.first, sources: sources);
     if (!context.mounted || choice == null) return;
-    for (final track in tracks) {
-      unawaited(queue.enqueue(track,
-          service: choice.sourceId, quality: choice.quality));
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(t.batchAddedToQueue(tracks.length))));
+    final result = await queue.enqueueBatch(tracks,
+      service: choice.sourceId, quality: choice.quality);
+    if (!context.mounted) return;
+    showBatchDownloadResult(context, result);
   }
 
   void _showDownloadAllOptions(BuildContext context, ArtistData data) {

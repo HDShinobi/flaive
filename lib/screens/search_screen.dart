@@ -81,7 +81,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       return;
     }
     // Quick enqueue: first enabled download source, hires quality.
-    final t = AppLocalizations.of(context);
     final queue = ref.read(downloadQueueProvider.notifier);
     final sources =
         ref
@@ -90,30 +89,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ?.where((e) => e.enabled && e.hasDownloadProvider)
             .toList() ??
         [];
-    unawaited(
-      queue
-          .enqueue(
-            track,
-            service: sources.isNotEmpty ? sources.first.id : null,
-            quality: 'hires',
-          )
-          .catchError((Object _) {
-            if (context.mounted) {
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text(t.downloadFailed)));
-            }
-          }),
-    );
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(t.downloadStarted)));
-    }
+    await showDownloadAdmission(context, queue.enqueue(
+      track,
+      service: sources.isNotEmpty ? sources.first.id : null,
+      quality: 'hires',
+    ));
   }
 
   Future<void> _showPickerSheet(BuildContext context, Track track) async {
-    final t = AppLocalizations.of(context);
     final queue = ref.read(downloadQueueProvider.notifier);
     final sources =
         ref
@@ -132,20 +115,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     if (!context.mounted) return;
     if (choice == null) return; // cancelled
 
-    unawaited(
-      queue
-          .enqueue(track, service: choice.sourceId, quality: choice.quality)
-          .catchError((Object _) {
-            if (context.mounted) {
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text(t.downloadFailed)));
-            }
-          }),
-    );
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(t.downloadStarted)));
+    await showDownloadAdmission(context,
+      queue.enqueue(track, service: choice.sourceId, quality: choice.quality));
   }
 
   // -------------------------------------------------------------------------
@@ -153,7 +124,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   // -------------------------------------------------------------------------
 
   Future<void> _batchDownload(List<Track> allTracks) async {
-    final t = AppLocalizations.of(context);
     final selected = allTracks
         .where((tr) => _selectedIds.contains(tr.id))
         .toList();
@@ -177,15 +147,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     if (choice == null) return; // user cancelled — nothing enqueued
 
     final queue = ref.read(downloadQueueProvider.notifier);
-    for (final track in selected) {
-      unawaited(
-        queue.enqueue(track, service: choice.sourceId, quality: choice.quality),
-      );
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(t.batchAddedToQueue(selected.length))),
-    );
+    final result = await queue.enqueueBatch(selected,
+      service: choice.sourceId, quality: choice.quality);
+    if (!mounted) return;
+    showBatchDownloadResult(context, result);
     _exitSelectionMode();
   }
 

@@ -154,6 +154,37 @@ class Track {
     );
   }
 
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'artists': artists,
+    'album_name': albumName,
+    'album_artist': albumArtist,
+    'cover_url': coverUrl,
+    'isrc': isrc,
+    'duration_ms': durationMs,
+    'preview_url': previewUrl,
+    'source': source,
+    'track_number': trackNumber,
+    'disc_number': discNumber,
+    'total_tracks': totalTracks,
+    'total_discs': totalDiscs,
+    'release_date': releaseDate,
+    'composer': composer,
+    'audio_quality': audioQuality,
+    'audio_modes': audioModes,
+    'artist_id': artistId,
+    'album_id': albumId,
+    'genre': genre,
+    'label': label,
+    'copyright': copyright,
+    'explicit': explicit,
+    'upc': upc,
+    'album_type': albumType,
+    'deezer_id': deezerId,
+    'playlist_position': playlistPosition,
+  };
+
   /// Quality label for a search badge (e.g. "Hi-Res"), or null if unknown.
   String? get qualityBadge {
     final q = audioQuality?.trim();

@@ -202,6 +202,8 @@
       }
     }
   },
+  "alreadyInDownloadQueue": "Already in queue",
+  "saveFolderCoverTitle": "Save album cover as folder.jpg",
   "batchSkippedQueued": "Skipped {count} already queued",
   "@batchSkippedQueued": {
     "placeholders": {

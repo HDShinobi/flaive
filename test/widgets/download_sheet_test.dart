@@ -72,6 +72,28 @@ Future<DownloadChoice?> _pumpAndShowSheet(
 }
 
 void main() {
+  for (final (locale, text) in [
+    (const Locale('en'), 'Already in queue'),
+    (const Locale('vi'), 'Đã có trong hàng đợi'),
+  ]) {
+    testWidgets('duplicate admission shows a short snackbar in ${locale.languageCode}', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: locale,
+        home: Scaffold(body: Builder(builder: (context) => TextButton(
+          onPressed: () => showDownloadAdmission(context, Future.value(false)),
+          child: const Text('Download'),
+        ))),
+      ));
+      await tester.tap(find.text('Download'));
+      await tester.pumpAndSettle();
+      final bar = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(bar.duration, const Duration(seconds: 2));
+      expect(find.text(text), findsOneWidget);
+    });
+  }
+
   group('DownloadSheet', () {
     testWidgets('renders source chips for each source', (tester) async {
       final sources = [

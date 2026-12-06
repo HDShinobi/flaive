@@ -172,7 +172,7 @@ abstract final class DownloadTemplates {
 
 /// Shared by preview, native requests and the Dart ISRC pre-check. Empty
 /// preferences preserve every legacy folder and filename default.
-({String dir, String template}) resolveDownloadTarget(
+({String dir, String template, bool isAlbumFolder}) resolveDownloadTarget(
   String baseDir,
   Track track, {
   required FolderOrganization mode,
@@ -215,10 +215,10 @@ abstract final class DownloadTemplates {
     'disc': (track.discNumber ?? 0) > 0 ? '${track.discNumber}' : '',
     'year': date.length >= 4 ? date.substring(0, 4) : '',
   });
-  var relative =
-      !(rules.separateSingles && track.isSingle) &&
-          albumFolderTemplate.isNotEmpty &&
-          DownloadTemplates.validate(albumFolderTemplate, folder: true) == null
+  final customFolder = !(rules.separateSingles && track.isSingle) &&
+      albumFolderTemplate.isNotEmpty &&
+      DownloadTemplates.validate(albumFolderTemplate, folder: true) == null;
+  var relative = customFolder
       ? DownloadTemplates.folder(albumFolderTemplate, track, quality: quality)
       : buildRelativeFolder(
           mode,
@@ -231,6 +231,13 @@ abstract final class DownloadTemplates {
           ),
           rules: rules,
         );
+  final isAlbumFolder = mode != FolderOrganization.playlist &&
+      relative.isNotEmpty && (track.albumName?.trim().isNotEmpty ?? false) &&
+      (customFolder
+          ? albumFolderTemplate.contains('{album}')
+          : rules.separateSingles
+              ? !track.isSingle
+              : mode == FolderOrganization.album || mode == FolderOrganization.artistAlbum);
   if (mode == FolderOrganization.playlist) {
     relative = playlistName == null ? '' : sanitizePlaylistFolder(playlistName);
   } else if (rules.createPlaylistFolder && playlistName != null) {
@@ -241,5 +248,6 @@ abstract final class DownloadTemplates {
         ? baseDir
         : '${baseDir.replaceAll(RegExp(r'/+$'), '')}/$relative',
     template: template,
+    isAlbumFolder: isAlbumFolder,
   );
 }

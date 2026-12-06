@@ -481,6 +481,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get alreadyInDownloadQueue => 'Already in queue';
+
+  @override
+  String get saveFolderCoverTitle => 'Save album cover as folder.jpg';
+
+  @override
   String batchSkippedQueued(int count) {
     return 'Skipped $count already queued';
   }

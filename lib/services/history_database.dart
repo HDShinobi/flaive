@@ -429,10 +429,13 @@ class HistoryDatabase {
   /// Priority remains provider+source, ISRC, title/artist even when a newer
   /// candidate is stale. Strict pre-download lookup excludes the text match.
   /// Album/duration guard only the weaker indicator/local-playback match.
+  /// When supplied, directories scope each match to its actual file's parent.
   Future<List<HistoryEntry?>> findBatch(
     List<Track> tracks, {
     bool strict = false,
+    List<String>? directories,
   }) async {
+    assert(directories == null || directories.length == tracks.length);
     if (tracks.isEmpty) return [];
     final db = await database;
     final results = <HistoryEntry?>[];
@@ -465,8 +468,11 @@ class HistoryDatabase {
               orderBy: 'downloaded_at DESC, id DESC',
             );
       final entries = rows.map(HistoryEntry.fromRow).toList();
-      for (final track in chunk) {
+      for (final (index, track) in chunk.indexed) {
         final identity = _identity(track);
+        final directory = directories == null
+            ? null
+            : Directory(directories[start + index]).absolute.uri.normalizePath();
         HistoryEntry? found;
         for (var rank = 0; rank < (strict ? 2 : 3) && found == null; rank++) {
           for (final entry in entries) {
@@ -499,6 +505,10 @@ class HistoryDatabase {
             final actual = exists[entry.filePath];
             if (actual == null) continue;
             if (actual != entry.filePath) await _relocateRow(db, entry, actual);
+            if (directory != null &&
+                File(actual).parent.absolute.uri.normalizePath() != directory) {
+              continue;
+            }
             found = HistoryEntry.fromRow({
               ...entry.toRow(),
               'file_path': actual,

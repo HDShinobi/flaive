@@ -21,10 +21,13 @@ void main() {
     await worker.start([], runId: 'r1', settings: {'concurrent_downloads': 3, 'wifi_only': true});
     final settings = jsonDecode(calls.first.arguments['settingsJson'] as String);
     expect(settings, {'run_id': 'r1', 'concurrent_downloads': 3, 'wifi_only': true});
+    await worker.cancelItem('item-1');
+    expect(calls.last.arguments, {'itemId': 'item-1'});
     await worker.pause();
     await worker.resume();
     expect(calls.map((c) => c.method), [
-      'startNativeDownloadWorker', 'pauseNativeDownloadWorker', 'resumeNativeDownloadWorker']);
+      'startNativeDownloadWorker', 'cancelNativeDownloadWorkerItem',
+      'pauseNativeDownloadWorker', 'resumeNativeDownloadWorker']);
   });
   test('snapshot exposes waiting reason independently of item progress', () {
     final snapshot = NativeWorkerSnapshot.fromJson({
