@@ -17,7 +17,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/HDShinobi/flaive-releases/releases/latest"><b>⬇️  Download APK</b></a>
+  <a href="https://github.com/HDShinobi/flaive/releases/latest"><b>⬇️  Download APK</b></a>
   &nbsp;·&nbsp;
   <a href="https://losslessmusic.xyz">🌐 Website</a>
   &nbsp;·&nbsp;
@@ -56,12 +56,12 @@ up-front. Nothing activates on its own — and no music sources are bundled.
 
 > Android 8.0+ · arm64-v8a devices only · installs outside the Play Store.
 
-1. Grab the latest APK from the **[Releases page](https://github.com/HDShinobi/flaive-releases/releases/latest)**.
+1. Grab the latest APK from the **[Releases page](https://github.com/HDShinobi/flaive/releases/latest)**.
 2. Verify the file against the published **SHA-256** hash.
 3. Enable *Install unknown apps* for your browser/file manager, then open the APK.
 
 ```
-https://github.com/HDShinobi/flaive-releases/releases/download/v0.5.7/lossless-music-v0.5.7.apk
+https://github.com/HDShinobi/flaive/releases/download/v0.15.0/flaive-v0.15.0.apk
 ```
 
 ---
