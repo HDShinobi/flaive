@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lossless_music_download/services/ffmpeg_metadata_service.dart';
+import 'package:lossless_music_download/models/metadata_separators.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -50,6 +51,35 @@ void main() {
         expect(calls.last, containsAllInOrder(['-i', cover.path, '-map', '1:v']));
         expect(calls.last, isNot(contains('0:v?')));
         if (ext == 'm4a') expect(calls.first, containsAllInOrder(['-f', 'mp4']));
+      });
+    }
+
+    for (final ext in ['opus', 'ogg']) {
+      test('re-enrich on $ext preserves picture and maps only audio', () async {
+        final song = await File('${dir.path}/song.$ext').writeAsString('song');
+        final picture = [0xff, 0xd8, 0xff, 0xdb];
+        FfmpegMetadataService.opusHasCover = (path) async => path == song.path;
+        final calls = <List<String>>[];
+        FfmpegMetadataService.execRunner = (args) async {
+          calls.add(args);
+          if (args.contains('image2')) {
+            await File(args.last).writeAsBytes(picture);
+          } else {
+            await File(args.last).writeAsString('tagged');
+          }
+          return true;
+        };
+
+        await applyReEnrichFfmpeg(
+          song.path, {'metadata': {'TITLE': 'New'}}, 'joined', const MetadataSeparators(),
+        );
+        expect(calls, hasLength(2));
+        expect(calls.last, containsAllInOrder(['-map', '0:a', '-map_metadata', '0']));
+        expect(calls.last, contains('TITLE=New'));
+        final comment = calls.last.singleWhere((arg) => arg.startsWith('METADATA_BLOCK_PICTURE='));
+        final block = base64Decode(comment.substring('METADATA_BLOCK_PICTURE='.length));
+        expect(block.sublist(block.length - picture.length), picture);
+        expect(await song.readAsString(), 'tagged');
       });
     }
 

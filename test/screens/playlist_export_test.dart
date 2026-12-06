@@ -52,14 +52,15 @@ class _Queue extends DownloadQueueController {
   @override
   List<DownloadEntry> build() => [];
   @override
-  Future<void> enqueue(
-    Track track, {
+  Future<({int added, int downloaded, int queued})> enqueueBatch(
+    Iterable<Track> tracks, {
     String? service,
     String? quality,
     String? playlistName,
     bool bypassDuplicateCheck = false,
   }) async {
-    intents.add(playlistName);
+    intents.addAll(tracks.take(2).map((_) => playlistName));
+    return (added: 2, downloaded: 1, queued: 0);
   }
 }
 
@@ -290,7 +291,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Download'));
       await tester.pumpAndSettle();
-      expect(queue.intents, ['Actual Mix', 'Actual Mix', 'Actual Mix']);
+      expect(queue.intents, ['Actual Mix', 'Actual Mix']);
+      expect(find.textContaining('Skipped 1 already downloaded'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       c.dispose();
     },

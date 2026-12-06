@@ -191,16 +191,17 @@ class RustEngine(
             val c = requireCore()
             val request = JSONObject(requestJson)
             val outputDir = request.optString("output_dir", "")
-            if (outputDir.isNotBlank()) {
-                require(File(outputDir).isAbsolute) { "Download output directory must be absolute" }
-                val directory = File(canonical(outputDir))
-                val root = request.optString("download_root", "").takeIf { it.isNotBlank() }
-                require(root == null || directory.toPath().startsWith(File(canonical(root)).toPath())) {
-                    "Download output directory is outside the download root"
-                }
-                check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) {
-                    "Could not create download output directory: $outputDir"
-                }
+            val root = request.optString("download_root", "")
+            require(!request.isNull("download_root") && File(root).isAbsolute) {
+                "Missing or invalid download root"
+            }
+            require(File(outputDir).isAbsolute) { "Download output directory must be absolute" }
+            val directory = File(canonical(outputDir))
+            require(directory.toPath().startsWith(File(canonical(root)).toPath())) {
+                "Download output directory is outside the download root"
+            }
+            check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) {
+                "Could not create download output directory: $outputDir"
             }
             val result = withGrant(c, outputDir) {
                 PostDownload.apply(c, request, c.downloadWithPump(requestJson), log)

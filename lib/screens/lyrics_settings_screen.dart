@@ -160,6 +160,15 @@ class _LyricsSettingsScreenState extends ConsumerState<LyricsSettingsScreen> {
                     ),
                   ),
                 const Divider(),
+                SwitchListTile(
+                  key: const ValueKey('prefer_best_timing'),
+                  title: Text(t.lyricsPreferBestTiming),
+                  subtitle: Text(t.lyricsPreferBestTimingSubtitle),
+                  value: (settings.options['prefer_best_timing'] ??
+                      LyricsSettings.defaultOptions['prefer_best_timing']) as bool,
+                  onChanged: (value) =>
+                      _apply(() => controller.setOption('prefer_best_timing', value)),
+                ),
                 for (final entry in {
                   'include_translation_netease': t.lyricsTranslation,
                   'include_romanization_netease': t.lyricsRomanization,

@@ -33,6 +33,7 @@ class LyricsSettings {
     'include_romanization_netease': false,
     'multi_person_word_by_word': true,
     'apple_elrc_word_sync': false,
+    'prefer_best_timing': true,
     'musixmatch_language': '',
   };
   static const providersKey = 'lyrics_providers';

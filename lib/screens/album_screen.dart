@@ -255,17 +255,22 @@ class AlbumScreen extends ConsumerWidget {
     );
     if (!context.mounted || choice == null) return;
     final queue = ref.read(downloadQueueProvider.notifier);
-    for (final track in tracks) {
-      unawaited(
-        queue.enqueue(albumDownloadTrack(track, args.resourceType, data.coverUrl),
-          service: choice.sourceId, quality: choice.quality,
-          playlistName: args.resourceType == 'playlist' ? data.name : null),
-      );
-    }
-    if (context.mounted) {
-      final t = AppLocalizations.of(context);
+    final result = await queue.enqueueBatch(
+      tracks.map((track) => albumDownloadTrack(track, args.resourceType, data.coverUrl)),
+      service: choice.sourceId,
+      quality: choice.quality,
+      playlistName: args.resourceType == 'playlist' ? data.name : null,
+    );
+    if (!context.mounted) return;
+    final t = AppLocalizations.of(context);
+    final messages = [
+      if (result.added > 0) t.batchAddedToQueue(result.added),
+      if (result.downloaded > 0) t.batchSkippedDownloaded(result.downloaded),
+      if (result.queued > 0) t.batchSkippedQueued(result.queued),
+    ];
+    if (messages.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(t.batchAddedToQueue(tracks.length))),
+        SnackBar(content: Text(messages.join(' · '))),
       );
     }
   }

@@ -56,6 +56,7 @@ class SilentWorker extends Worker {
 class Bridge extends BackendBridge {
   Map<String, dynamic> result = {};
   int downloads = 0;
+  DownloadRequest? lastRequest;
   Completer<Map<String, dynamic>>? pending;
   String? indexedPath;
   List<Map<String, dynamic>> scan = [];
@@ -91,6 +92,7 @@ class Bridge extends BackendBridge {
   @override
   Future<Map<String, dynamic>> downloadByStrategy(DownloadRequest req) async {
     downloads++;
+    lastRequest = req;
     return pending == null ? result : await pending!.future;
   }
 }
@@ -103,6 +105,8 @@ class Worker extends NativeDownloadWorker {
   bool alreadyExists = false;
   bool replacedFakeHiRes = false;
   String? error;
+  String? errorType;
+  int? providersTried;
   int starts = 0;
   Map<String, dynamic>? lastRequest;
   Worker(this.path);
@@ -131,6 +135,9 @@ class Worker extends NativeDownloadWorker {
         'item_id': item!,
         'status': error == null ? 'done' : 'failed',
         'error': error,
+        'error_type': errorType,
+        'providers_tried': providersTried,
+        if (error != null) 'service': 'tidal',
         'progress': 1,
         'bytes_received': 5,
         'bytes_total': 5,
@@ -227,12 +234,16 @@ void main() {
       final original = HistoryEntry(id: 'original', track: mode == 'precheck' ? song :
         const Track(id: 'different', name: 'Different', artists: 'Other'),
         service: 'original-provider', filePath: file.path, downloadedAt: DateTime(2020));
-      await db.upsert(original);
-      if (mode == 'indexed') bridge.indexedPath = file.path;
+
       final worker = Worker(file.path)..withPath = true..alreadyExists = true;
       container = setup(worker: worker);
-      await container.read(downloadQueueProvider.notifier).enqueue(mode == 'indexed'
+      final queue = container.read(downloadQueueProvider.notifier);
+      await queue.pause();
+      await queue.enqueue(mode == 'indexed'
         ? const Track(id: 'indexed', name: 'Song', artists: 'Artist', isrc: 'USABC1234567') : song);
+      await db.upsert(original);
+      if (mode == 'indexed') bridge.indexedPath = file.path;
+      await queue.resume();
       await waitFor(() => container.read(downloadQueueProvider).single.status == 'done');
       await settle();
       final row = (await db.list()).single;
@@ -282,12 +293,27 @@ void main() {
     expect(rows.single.filePath, target.path);
   });
 
+  test('native failure reaches the queue with the attempted source count', () async {
+    final worker = Worker('${dir.path}/none.flac')
+      ..withPath = true
+      ..error = 'No match'
+      ..errorType = 'not_found'
+      ..providersTried = 1;
+    container = setup(worker: worker);
+    await container.read(downloadQueueProvider.notifier).enqueue(song);
+    await waitFor(() => container.read(downloadQueueProvider).single.status == 'failed');
+    final entry = container.read(downloadQueueProvider).single;
+    expect(entry.errorType, 'not_found');
+    expect(entry.providersTried, 1);
+    expect(entry.verificationService, 'tidal');
+  });
+
   test('native startup fallback reuses history admission', () async {
     bridge.result = {'success': true};
     container = setup(worker: SilentWorker('${dir.path}/new.flac'));
     await container.read(downloadQueueProvider.notifier).enqueue(song);
     await waitFor(() => bridge.downloads == 1, seconds: 40);
-    expect(db.prechecks, 1);
+    expect(db.prechecks, 2); // Enqueue admission and native preflight only.
   }, timeout: const Timeout(Duration(seconds: 45)));
 
   test(
@@ -417,12 +443,11 @@ void main() {
       final file = await File(
         '${dir.path}/indexed.flac',
       ).writeAsString('audio');
-      bridge.indexedPath = file.path;
       final worker = Worker(file.path)..withPath = true;
       container = setup(worker: worker);
-      await container
-          .read(downloadQueueProvider.notifier)
-          .enqueue(
+      final queue = container.read(downloadQueueProvider.notifier);
+      await queue.pause();
+      await queue.enqueue(
             const Track(
               id: 'indexed',
               name: 'Song',
@@ -430,6 +455,8 @@ void main() {
               isrc: 'USABC1234567',
             ),
           );
+      bridge.indexedPath = file.path;
+      await queue.resume();
       await waitFor(() async => (await db.list()).isNotEmpty);
       expect(worker.starts, 0);
       expect((await db.list()).single.filePath, file.path);
@@ -672,21 +699,18 @@ void main() {
         final file = await File(
           '${dir.path}/existing.flac',
         ).writeAsString('audio');
-        await db.upsert(
-          HistoryEntry(
-            id: 'existing',
-            track: track,
-            service: 'qobuz',
-            filePath: file.path,
-            downloadedAt: DateTime.now(),
-          ),
-        );
-        bridge.indexedPath = file.path;
         bridge.result = {'success': true, 'file_path': file.path};
         final worker = Worker(file.path)..withPath = true;
         container = setup(worker: native ? worker : null);
         final queue = container.read(downloadQueueProvider.notifier);
-        await queue.enqueue(track, service: 'qobuz', quality: 'FLAC');
+        await queue.pause();
+        await queue.enqueue(track, service: 'qobuz', quality: 'FLAC', playlistName: 'Mix');
+        await db.upsert(HistoryEntry(
+          id: 'existing', track: track, service: 'qobuz',
+          filePath: file.path, downloadedAt: DateTime.now(),
+        ));
+        bridge.indexedPath = file.path;
+        await queue.resume();
         await waitFor(() => container.read(downloadQueueProvider).single.status == 'done');
         expect(
           container.read(downloadQueueProvider).single.alreadyInLibrary,
@@ -695,17 +719,17 @@ void main() {
         queue.downloadAnyway(container.read(downloadQueueProvider).single.itemId);
         await waitFor(() => (native ? worker.starts : bridge.downloads) == 1);
         expect(native ? worker.starts : bridge.downloads, 1);
-        if (native) {
-          expect(worker.lastRequest?['bypass_duplicate_check'], isTrue);
-        }
+        final request = native ? worker.lastRequest : bridge.lastRequest?.toJson();
+        expect(request?['bypass_duplicate_check'], isTrue);
+        expect(request?['download_root'], dir.path);
         expect(container.read(downloadQueueProvider).single.service, 'qobuz');
         expect(container.read(downloadQueueProvider).single.quality, 'FLAC');
+        expect(container.read(downloadQueueProvider).single.playlistName, 'Mix');
       },
     );
   }
   test('native duplicate batch refreshes the watched library once', () async {
     final file = await File('${dir.path}/indexed.flac').writeAsString('audio');
-    bridge.indexedPath = file.path;
     container = setup(worker: Worker(file.path)..withPath = true);
     final subscription = container.listen(libraryProvider, (_, _) {});
     addTearDown(subscription.close);
@@ -723,6 +747,7 @@ void main() {
         ),
       );
     }
+    bridge.indexedPath = file.path;
     await queue.resume();
     await waitFor(
       () => container
@@ -752,15 +777,10 @@ void main() {
         bridge.result = {'success': true, 'file_path': file.path};
         container = setup(worker: native ? worker : null);
         final queue = container.read(downloadQueueProvider.notifier);
-        await queue.enqueue(song);
-        await waitFor(() => container.read(downloadQueueProvider).single.status == 'done');
+        final result = await queue.enqueueBatch([song]);
+        expect(result, (added: 0, downloaded: 1, queued: 0));
         expect(bridge.downloads, 0);
         expect(worker.starts, 0);
-        expect(
-          container.read(downloadQueueProvider).single.alreadyInLibrary,
-          isTrue,
-        );
-        queue.clearCompleted();
         expect(container.read(downloadQueueProvider), isEmpty);
         await file.delete();
         await queue.enqueue(song);

@@ -89,6 +89,22 @@ class AutoConvertTest {
         assertEquals(File(temp.root, "song.mp3").path, path)
         assertTrue(tagged); assertFalse(src.exists()); assertEquals("converted", File(path).readText())
     }
+    @Test fun `Opus conversion carries the source picture into the file before retagging`() {
+        for ((index, cover) in listOf("", ",\"cover_url\":\"https://example.com/missing.jpg\"").withIndex()) {
+            val src = temp.newFile("song$index.flac").apply { writeText("original") }
+            val request = """{"auto_convert_downloads":true,"auto_convert_format":"opus"$cover}"""
+            val path = AutoConvert.run(src.path, request, { """{"codec":"flac"}""" }, { args ->
+                assertEquals(listOf("0:a"), args.zipWithNext().filter { it.first == "-map" }.map { it.second })
+                assertEquals("METADATA_BLOCK_PICTURE=source-picture", args[args.indexOf("-metadata:s:a") + 1])
+                File(args[args.indexOf("-y") - 1]).writeText("converted with cover")
+                true
+            }, embed = { assertEquals("converted with cover", File(it).readText()) },
+                sourcePicture = { assertEquals(src.path, it); "source-picture" })
+            assertEquals("opus", File(path).extension)
+            assertFalse(src.exists())
+        }
+    }
+
     @Test fun `missing output keeps source`() {
         val src = temp.newFile("song.flac").apply { writeText("original") }
         assertEquals(src.path, run(src, { true })); assertEquals("original", src.readText())

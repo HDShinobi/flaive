@@ -7,6 +7,8 @@ import 'dart:io';
 import 'package:ffmpeg_kit_flutter_new_full/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_full/return_code.dart';
 
+import '../../services/ffmpeg_metadata_service.dart';
+
 /// Target formats the converter supports.
 const convertFormats = ['flac', 'mp3', 'opus', 'aac', 'wav'];
 
@@ -42,6 +44,7 @@ List<String> buildConvertArgs({
   required String output,
   required String format,
   required String bitrate,
+  String? picture,
 }) {
   final f = format.toLowerCase();
   final codec = switch (f) {
@@ -72,6 +75,9 @@ List<String> buildConvertArgs({
       '-disposition:v', 'attached_pic',
     ],
     '-map_metadata', '0', // carry text tags over to the converted file
+    if (f == 'opus' && picture != null) ...[
+      '-metadata:s:a', 'METADATA_BLOCK_PICTURE=$picture',
+    ],
     output,
     '-y',
   ];
@@ -106,11 +112,20 @@ class ConvertService {
     final output = convertOutputPath(inputPath, format);
     if (output == inputPath) return null; // same format
 
+    String? picture;
+    if (format.toLowerCase() == 'opus') {
+      try {
+        picture = await FfmpegMetadataService.vorbisPicture(inputPath);
+      } catch (_) {
+        return null;
+      }
+    }
     final ok = await runner(buildConvertArgs(
       input: inputPath,
       output: output,
       format: format,
       bitrate: bitrate,
+      picture: picture,
     ));
     if (!ok) {
       // Clean up a partial output on failure.

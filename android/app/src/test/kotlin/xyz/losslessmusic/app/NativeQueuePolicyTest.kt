@@ -3,9 +3,26 @@ package xyz.losslessmusic.app
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
+import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicInteger
 
 class NativeQueuePolicyTest {
+    @Test fun failureSnapshotCarriesProviderCountAndExistingRetryDetails() {
+        val item = NativeWorkerItemState("item")
+        assertFalse(item.toJson().has("providers_tried"))
+        item.applyFailure(JSONObject()
+            .put("error", "rate limited").put("error_type", "rate_limit")
+            .put("service", "qobuz").put("retry_after_seconds", 12)
+            .put("providers_tried", 3))
+        val snapshot = item.toJson()
+        assertEquals("failed", snapshot.getString("status"))
+        assertEquals("rate limited", snapshot.getString("error"))
+        assertEquals("rate_limit", snapshot.getString("error_type"))
+        assertEquals("qobuz", snapshot.getString("service"))
+        assertEquals(12, snapshot.getInt("retry_after_seconds"))
+        assertEquals(3, snapshot.getInt("providers_tried"))
+    }
+
     @Test fun providerDefaultAllowsThreeConcurrentItems() = runBlocking {
         val entered = AtomicInteger()
         val release = CompletableDeferred<Unit>()

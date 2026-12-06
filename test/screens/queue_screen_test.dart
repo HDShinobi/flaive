@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lossless_music_download/l10n/app_localizations.dart';
+import 'package:lossless_music_download/models/installed_extension.dart';
+import 'package:lossless_music_download/models/track.dart';
 import 'package:lossless_music_download/providers/download_queue_provider.dart';
 import 'package:lossless_music_download/providers/downloads_provider.dart';
+import 'package:lossless_music_download/providers/extensions_provider.dart';
 import 'package:lossless_music_download/screens/queue_screen.dart';
 import 'package:lossless_music_download/theme/app_theme.dart';
 
@@ -13,7 +16,58 @@ class _EmptyQueue extends DownloadQueueController {
   List<DownloadEntry> build() => [];
 }
 
+class _FailedQueue extends DownloadQueueController {
+  @override
+  List<DownloadEntry> build() => [
+    for (final (id, count, type, message) in [
+      ('one', 1, 'not_found', 'No match'),
+      ('three', 3, 'not_found', 'No match'),
+      ('network', 1, 'network', 'Connection failed'),
+    ])
+      DownloadEntry(
+        track: Track(id: id, name: 'Song $id', artists: 'Artist'),
+        itemId: id,
+        status: 'failed',
+        progress: 0,
+        bytesReceived: 0,
+        error: message,
+        errorType: type,
+        providersTried: count,
+        service: 'requested',
+        verificationService: 'qobuz',
+      ),
+  ];
+}
+
+class _Sources extends ExtensionsController {
+  @override
+  Future<List<InstalledExtension>> build() async => [
+    InstalledExtension.fromJson({'id': 'qobuz', 'name': 'Qobuz Studio'}),
+  ];
+}
+
 void main() {
+  testWidgets('failed rows show the number of sources or the only source name', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downloadQueueProvider.overrideWith(_FailedQueue.new),
+          downloadsProvider.overrideWith((ref) => Stream.value([])),
+          extensionsProvider.overrideWith(_Sources.new),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: QueueScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Not found on Qobuz Studio'), findsOneWidget);
+    expect(find.textContaining('Not found on 3 sources'), findsOneWidget);
+    expect(find.textContaining('Connection failed · Tried Qobuz Studio'), findsOneWidget);
+  });
+
   testWidgets('empty queue disables pause and opens the Search branch', (
     tester,
   ) async {

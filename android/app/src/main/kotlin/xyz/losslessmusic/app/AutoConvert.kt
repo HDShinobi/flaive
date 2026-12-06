@@ -32,7 +32,8 @@ object AutoConvert {
             (t.maxSampleRate == 0 || srcRate != null && srcRate > 0 && srcRate <= t.maxSampleRate)
     }
 
-    fun ffmpegArgs(t: Target, input: String, output: String, srcBits: Int?, srcRate: Int?): List<String> {
+    fun ffmpegArgs(t: Target, input: String, output: String, srcBits: Int?, srcRate: Int?,
+                   picture: String? = null): List<String> {
         val a = mutableListOf("-v", "error", "-hide_banner", "-i", input)
         if (t.format in setOf("flac", "alac")) {
             if (t.format == "flac") {
@@ -68,6 +69,9 @@ object AutoConvert {
         if (t.format in setOf("alac", "mp3", "aac")) {
             a.addAll(listOf("-map", "0:v?", "-c:v", "copy", "-disposition:v", "attached_pic"))
         }
+        if (t.format == "opus" && picture != null) {
+            a.addAll(listOf("-metadata:s:a", "METADATA_BLOCK_PICTURE=$picture"))
+        }
         a.addAll(listOf(output, "-y"))
         return a
     }
@@ -75,6 +79,7 @@ object AutoConvert {
     fun run(ctx: Context, path: String, requestJson: String, probe: (String) -> String,
             ffmpeg: (List<String>) -> Boolean): String = run(path, requestJson, probe, ffmpeg,
         embed = { NonFlacMetadataEmbedder.embed(ctx, it, requestJson) },
+        sourcePicture = NonFlacMetadataEmbedder::existingOpusPicture,
         warning = { Log.w("AutoConvert", "auto_conversion_warning: $it") },
         error = { Log.e("AutoConvert", "auto_conversion_warning: $it") })
 
@@ -85,7 +90,8 @@ object AutoConvert {
                      mover: (File, File, Boolean) -> Unit = { from, to, atomic ->
                          if (atomic) Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
                          else Files.move(from.toPath(), to.toPath())
-                     }, error: (String) -> Unit = warning): String {
+                     }, error: (String) -> Unit = warning,
+                     sourcePicture: (String) -> String? = { null }): String {
         var staged: File? = null
         var cleanupStaging = true
         try {
@@ -114,7 +120,9 @@ object AutoConvert {
             // Reserve before FFmpeg opens it: parallel sources may share a basename.
             Files.createFile(staging.toPath())
             staged = staging
-            check(ffmpeg(ffmpegArgs(t, path, staging.path, bits, rate))) { "FFmpeg failed" }
+            // The normal Opus tagger replaces this only when a cover download succeeds.
+            val picture = if (t.format == "opus") sourcePicture(path) else null
+            check(ffmpeg(ffmpegArgs(t, path, staging.path, bits, rate, picture))) { "FFmpeg failed" }
             check(staging.isFile && staging.length() > 0) { "Converted output missing or empty" }
             if (t.format != "flac") embed(staging.path)
             check(staging.isFile && staging.length() > 0) { "Tagged output missing or empty" }

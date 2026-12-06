@@ -194,6 +194,54 @@
       }
     }
   },
+  "batchSkippedDownloaded": "Skipped {count} already downloaded",
+  "@batchSkippedDownloaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "batchSkippedQueued": "Skipped {count} already queued",
+  "@batchSkippedQueued": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueNotFoundOnProvider": "Not found on {provider}",
+  "@queueNotFoundOnProvider": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "queueNotFoundOnSources": "{count, plural, one{Not found on 1 source} other{Not found on {count} sources}}",
+  "@queueNotFoundOnSources": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueTriedProvider": "Tried {provider}",
+  "@queueTriedProvider": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "queueSourcesTried": "{count, plural, one{Tried 1 source} other{Tried {count} sources}}",
+  "@queueSourcesTried": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "batchAddedToQueue": "Queued {count} for download",
   "@batchAddedToQueue": {
     "placeholders": {
@@ -472,6 +520,8 @@
   "lyricsTranslation": "NetEase translation",
   "lyricsRomanization": "NetEase romanization",
   "lyricsMultiPerson": "Separate singers in word-synced lyrics",
+  "lyricsPreferBestTiming": "Prefer best-timed lyrics",
+  "lyricsPreferBestTimingSubtitle": "When off, use the first lyrics found in provider order.",
   "lyricsAppleWordSync": "Apple Music word synchronization (ELRC)",
   "lyricsMusixmatchLanguage": "Musixmatch language",
   "lyricsLanguageHint": "Language code (e.g. vi, en); empty for automatic",

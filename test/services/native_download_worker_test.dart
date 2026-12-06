@@ -69,6 +69,19 @@ void main() {
       expect(state.error, isNull);
     });
 
+    test('reads attempted sources and failure type from the snapshot', () {
+      final failure = NativeWorkerItemState.fromJson({
+        'status': 'failed',
+        'error_type': 'not_found',
+        'providers_tried': 1,
+        'service': 'qobuz',
+      });
+      expect(failure.errorType, 'not_found');
+      expect(failure.providersTried, 1);
+      expect(failure.service, 'qobuz');
+      expect(NativeWorkerItemState.fromJson({}).providersTried, isNull);
+    });
+
     test('defaults missing numeric fields to 0', () {
       final state = NativeWorkerItemState.fromJson({'item_id': 'dl_1', 'status': 'queued'});
       expect(state.progress, 0.0);

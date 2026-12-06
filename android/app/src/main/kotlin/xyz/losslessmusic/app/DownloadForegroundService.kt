@@ -392,15 +392,7 @@ class DownloadForegroundService : Service() {
         val result = try { JSONObject(resultJson) } catch (_: Exception) { JSONObject() }
         val failed = !result.optBoolean("success", false)
         if (failed) {
-            val error = result.optString("error", "unknown")
-            val service = result.optString("service", "").ifEmpty { null }
-            val retryAfter = result.optInt("retry_after_seconds", 0)
-            updateItem(request.itemId) {
-                it.status = "failed"
-                it.error = error
-                it.retryAfterSeconds = retryAfter
-                it.service = service
-            }
+            updateItem(request.itemId) { it.applyFailure(result) }
             writeSnapshot(isRunning = true)
             return
         }
@@ -627,21 +619,7 @@ class DownloadForegroundService : Service() {
         val items = JSONArray()
         synchronized(workerItemsLock) {
             for (item in workerItems) {
-                items.put(
-                    JSONObject()
-                        .put("item_id", item.itemId)
-                        .put("status", item.status)
-                        .put("progress", item.progress)
-                        .put("bytes_received", item.bytesReceived)
-                        .put("bytes_total", item.bytesTotal)
-                        .put("already_exists", item.alreadyExists)
-                        .put("replaced_fake_hires", item.replacedFakeHiRes)
-                        .apply { item.error?.let { put("error", it) } }
-                        .apply { if (item.retryAfterSeconds > 0) put("retry_after_seconds", item.retryAfterSeconds) }
-                        .apply { item.service?.let { put("service", it) } }
-                        .apply { item.resolvedService?.let { put("resolved_service", it) } }
-                        .apply { item.filePath?.let { put("file_path", it) } }
-                )
+                items.put(item.toJson())
             }
         }
         snapshot.put("items", items)

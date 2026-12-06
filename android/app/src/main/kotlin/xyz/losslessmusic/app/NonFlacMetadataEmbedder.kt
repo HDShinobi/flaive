@@ -257,7 +257,7 @@ object NonFlacMetadataEmbedder {
 
     // FFmpeg exposes the Vorbis picture comment as a video stream. The Opus
     // muxer accepts the comment but rejects a mapped video stream.
-    private fun existingOpusPicture(path: String): String? {
+    internal fun existingOpusPicture(path: String): String? {
         val info = FFprobeKit.getMediaInformation(path).mediaInformation
             ?: throw IOException("Could not probe Opus cover")
         if (info.streams.none { it.type == "video" }) return null

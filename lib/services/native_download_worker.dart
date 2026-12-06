@@ -12,6 +12,8 @@ class NativeWorkerItemState {
   final int bytesReceived;
   final int bytesTotal;
   final String? error;
+  final String? errorType;
+  final int? providersTried;
 
   /// Seconds the backend asked us to wait before retrying a rate-limited
   /// (HTTP 429) item, from the download result's `retry_after_seconds`. 0 when
@@ -40,6 +42,8 @@ class NativeWorkerItemState {
     required this.bytesReceived,
     required this.bytesTotal,
     this.error,
+    this.errorType,
+    this.providersTried,
     this.retryAfterSeconds = 0,
     this.service,
     this.resolvedService,
@@ -55,6 +59,8 @@ class NativeWorkerItemState {
         bytesReceived: (j['bytes_received'] as num?)?.toInt() ?? 0,
         bytesTotal: (j['bytes_total'] as num?)?.toInt() ?? 0,
         error: j['error']?.toString(),
+        errorType: j['error_type']?.toString(),
+        providersTried: (j['providers_tried'] as num?)?.toInt(),
         retryAfterSeconds: (j['retry_after_seconds'] as num?)?.toInt() ?? 0,
         service: j['service']?.toString(),
         resolvedService: j['resolved_service']?.toString(),

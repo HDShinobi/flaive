@@ -387,9 +387,9 @@ void main() {
           contains('qobuz-web'));
     });
 
-    // (a) enqueue immediately adds visible entry; sequential processor sets done
+    // (a) enqueue adds after duplicate admission; sequential processor sets done
     test(
-        'enqueue adds entry instantly while options load, '
+        'enqueue adds an admitted entry, '
         'then done after processing', () async {
       final bridge = _FakeBridge()..downloadResult = {};
       final container = _makeContainer(bridge);
@@ -397,18 +397,16 @@ void main() {
 
       final notifier = container.read(downloadQueueProvider.notifier);
 
-      // The entry is visible immediately, but no download may start until
-      // persisted options are ready.
-      final future = notifier.enqueue(_track);
+      await notifier.pause();
+      await notifier.enqueue(_track);
 
-      final immediateState = container.read(downloadQueueProvider);
-      expect(immediateState, hasLength(1));
-      expect(immediateState.first.track, equals(_track));
-      expect(immediateState.first.status, equals('queued'));
+      final queuedState = container.read(downloadQueueProvider);
+      expect(queuedState, hasLength(1));
+      expect(queuedState.first.track, equals(_track));
+      expect(queuedState.first.status, equals('queued'));
       expect(bridge.downloadCalls, isEmpty);
 
-      // Wait for the sequential processor to finish.
-      await future;
+      await notifier.resume();
       await _pump();
 
       final finalState = container.read(downloadQueueProvider);
@@ -467,10 +465,9 @@ void main() {
 
       final notifier = container.read(downloadQueueProvider.notifier);
 
-      final future = notifier.enqueue(_track);
+      await notifier.enqueue(_track);
       final itemId = container.read(downloadQueueProvider).first.itemId;
 
-      await future;
       await _pump();
 
       notifier.remove(itemId);
@@ -503,7 +500,7 @@ void main() {
         expect(json['filename_format'], sample.template);
         expect(json['disc_number'], sample.disc);
         expect(json['output_dir'], '/fake/downloads/Artist/Album');
-        expect(bridge.duplicateDirCalls, ['/fake/downloads/Artist/Album']);
+        expect(bridge.duplicateDirCalls, List.filled(2, '/fake/downloads/Artist/Album'));
       });
     }
 
@@ -516,7 +513,7 @@ void main() {
       await _pump();
       expect(bridge.downloadCalls.single.outputDir,
         '/fake/downloads/Test Album/LOSSLESS');
-      expect(bridge.duplicateDirCalls, [bridge.downloadCalls.single.outputDir]);
+      expect(bridge.duplicateDirCalls, List.filled(2, bridge.downloadCalls.single.outputDir));
     });
 
     test('persisted folder rules reach queue requests and duplicate lookup', () async {
@@ -539,7 +536,7 @@ void main() {
       expect(json['filename_format'], '{title}');
       expect(json['album_artist'], 'Album');
       expect(json['artist_name'], 'Track, Guest');
-      expect(bridge.duplicateDirCalls, [json['output_dir']]);
+      expect(bridge.duplicateDirCalls, List.filled(2, json['output_dir']));
     });
     test('custom templates and tags share the duplicate pre-check directory', () async {
       final bridge = _FakeBridge();
@@ -556,7 +553,7 @@ void main() {
       await _pump();
       final json = bridge.downloadCalls.single.toJson();
       expect(json['output_dir'], '/fake/downloads/Artist/Album (2026)');
-      expect(bridge.duplicateDirCalls, [json['output_dir']]);
+      expect(bridge.duplicateDirCalls, List.filled(2, json['output_dir']));
       expect(json['filename_format'], '{disc}-{track}. {title} - {artist}');
       expect(json['artist_tag_mode'], 'split_vorbis');
       expect(json['metadata_separators']['artist'], '; ');
@@ -813,7 +810,24 @@ void main() {
     });
 
     group('duplicate detection', () {
-      test('marks item done without calling download when ISRC matches',
+      test('concurrent enqueue skips active ID and normalized ISRC', () async {
+        final bridge = _FakeBridge();
+        final c = _makeContainer(bridge);
+        addTearDown(c.dispose);
+        final queue = c.read(downloadQueueProvider.notifier);
+        await queue.pause();
+        await Future.wait([queue.enqueue(_track), queue.enqueue(_track)]);
+        final result = await queue.enqueueBatch([
+          const Track(id: 'alternate-id', name: 'Same song', artists: 'A', isrc: ' us-um7-14-00000 '),
+          const Track(id: 'new-track', name: 'New', artists: 'A'),
+          const Track(id: 'new-track', name: 'New', artists: 'A'),
+        ], playlistName: 'Mix');
+        expect(result, (added: 1, downloaded: 0, queued: 2));
+        expect(c.read(downloadQueueProvider), hasLength(2));
+        expect(c.read(downloadQueueProvider).first.playlistName, 'Mix');
+      });
+
+      test('skips enqueue without calling download when ISRC is indexed',
           () async {
         final bridge = _FakeBridge();
         bridge.duplicateIsrc = 'USUM71400101'; // matches trackWithIsrc.isrc
@@ -827,12 +841,8 @@ void main() {
           isrc: 'USUM71400101',
         );
 
-        c.read(downloadQueueProvider.notifier).enqueue(trackWithIsrc);
-        await _pump();
-        await _pump();
-
-        final entries = c.read(downloadQueueProvider);
-        expect(entries.first.status, 'done');
+        await c.read(downloadQueueProvider.notifier).enqueue(trackWithIsrc);
+        expect(c.read(downloadQueueProvider), isEmpty);
         expect(bridge.downloadCalls, isEmpty);
       });
 
@@ -857,7 +867,8 @@ void main() {
         await _pump();
 
         expect(bridge.duplicateDirCalls,
-            ['/fake/downloads/Test Artist/Test Album']);
+            List.filled(2, '/fake/downloads/Test Artist/Test Album'));
+        expect(bridge.downloadCalls.single.toJson()['download_root'], '/fake/downloads');
         expect(bridge.downloadCalls.single.toJson()['output_dir'],
             '/fake/downloads/Test Artist/Test Album');
       });
@@ -882,6 +893,26 @@ void main() {
 
         expect(bridge.downloadCalls, hasLength(1));
       });
+    });
+
+    test('Dart failure carries the number of attempted sources', () async {
+      final bridge = _FakeBridge()..downloadResult = {
+        'success': false,
+        'error': 'No match',
+        'error_type': 'not_found',
+        'providers_tried': 3,
+        'service': 'qobuz',
+      };
+      final c = _makeContainer(bridge);
+      addTearDown(c.dispose);
+      await c.read(downloadQueueProvider.notifier).enqueue(_track);
+      await _pump();
+      final entry = c.read(downloadQueueProvider).single;
+      expect(entry.status, 'failed');
+      expect(entry.errorType, 'not_found');
+      expect(entry.providersTried, 3);
+      expect(entry.error, 'No match');
+      expect(entry.verificationService, 'qobuz');
     });
 
     // The Go backend reports WHICH extension raised a verification error in

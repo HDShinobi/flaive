@@ -1,7 +1,50 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lossless_music_download/services/ffmpeg_metadata_service.dart';
 import 'package:lossless_music_download/vendor/spotiflac/convert_service.dart';
 
 void main() {
+  test('Opus conversion writes the source cover as an audio comment', () async {
+    final root = Directory('${Directory.systemTemp.path}/codex-scratch');
+    await root.create(recursive: true);
+    final dir = await root.createTemp('opus-conversion-');
+    final input = '${dir.path}/source.flac';
+    final picture = [0xff, 0xd8, 0xff, 0xdb];
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final originalProbe = FfmpegMetadataService.opusHasCover;
+    final originalExec = FfmpegMetadataService.execRunner;
+    final originalConvert = ConvertService.runner;
+    addTearDown(() async {
+      messenger.setMockMethodCallHandler(channel, null);
+      FfmpegMetadataService.opusHasCover = originalProbe;
+      FfmpegMetadataService.execRunner = originalExec;
+      ConvertService.runner = originalConvert;
+      await dir.delete(recursive: true);
+    });
+    messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    FfmpegMetadataService.opusHasCover = (path) async => path == input;
+    FfmpegMetadataService.execRunner = (args) async {
+      expect(args, containsAllInOrder(['-i', input, '-map', '0:v:0']));
+      await File(args.last).writeAsBytes(picture);
+      return true;
+    };
+    ConvertService.runner = (args) async {
+      expect(args, containsAllInOrder(['-map', '0:a']));
+      expect(args, isNot(contains('0:v?')));
+      final comment = args[args.indexOf('-metadata:s:a') + 1];
+      expect(comment, startsWith('METADATA_BLOCK_PICTURE='));
+      final block = base64Decode(comment.substring('METADATA_BLOCK_PICTURE='.length));
+      expect(block.sublist(block.length - picture.length), picture);
+      return true;
+    };
+    expect(await ConvertService.convert(inputPath: input, format: 'opus', bitrate: '192k'),
+        '${dir.path}/source.opus');
+  });
+
   group('convertOutputExtension', () {
     test('maps each format to its container extension', () {
       expect(convertOutputExtension('mp3'), '.mp3');

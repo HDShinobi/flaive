@@ -217,6 +217,9 @@ void main() {
     test('Vorbis split artist mode emits each credit separately', () async {
       final opus = '${dir.path}/song.opus';
       await File(opus).writeAsString('original');
+      final originalProbe = FfmpegMetadataService.opusHasCover;
+      addTearDown(() => FfmpegMetadataService.opusHasCover = originalProbe);
+      FfmpegMetadataService.opusHasCover = (_) async => false;
       late List<String> args;
       FfmpegMetadataService.execRunner = (command) async {
         args = command;

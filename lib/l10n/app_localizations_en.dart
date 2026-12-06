@@ -476,6 +476,48 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String batchSkippedDownloaded(int count) {
+    return 'Skipped $count already downloaded';
+  }
+
+  @override
+  String batchSkippedQueued(int count) {
+    return 'Skipped $count already queued';
+  }
+
+  @override
+  String queueNotFoundOnProvider(String provider) {
+    return 'Not found on $provider';
+  }
+
+  @override
+  String queueNotFoundOnSources(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Not found on $count sources',
+      one: 'Not found on 1 source',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String queueTriedProvider(String provider) {
+    return 'Tried $provider';
+  }
+
+  @override
+  String queueSourcesTried(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Tried $count sources',
+      one: 'Tried 1 source',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String batchAddedToQueue(int count) {
     return 'Queued $count for download';
   }
@@ -1048,6 +1090,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lyricsMultiPerson => 'Separate singers in word-synced lyrics';
+
+  @override
+  String get lyricsPreferBestTiming => 'Prefer best-timed lyrics';
+
+  @override
+  String get lyricsPreferBestTimingSubtitle =>
+      'When off, use the first lyrics found in provider order.';
 
   @override
   String get lyricsAppleWordSync => 'Apple Music word synchronization (ELRC)';

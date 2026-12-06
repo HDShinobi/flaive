@@ -54,6 +54,8 @@ class DownloadEntry {
 
   /// Failure reason from the backend (shown on a failed item). Null otherwise.
   final String? error;
+  final String? errorType;
+  final int? providersTried;
 
   /// Download intent — preserved so retry can re-enqueue with the same params.
   final String? service;
@@ -84,6 +86,8 @@ class DownloadEntry {
     this.speedBytesPerSec,
     this.eta,
     this.error,
+    this.errorType,
+    this.providersTried,
     this.service,
     this.quality,
     this.playlistName,
@@ -103,6 +107,8 @@ class DownloadEntry {
     double? speedBytesPerSec,
     Duration? eta,
     String? error,
+    String? errorType,
+    int? providersTried,
     String? verificationService,
     String? resolvedService,
     String? filePath,
@@ -119,6 +125,8 @@ class DownloadEntry {
       speedBytesPerSec: speedBytesPerSec ?? this.speedBytesPerSec,
       eta: eta ?? this.eta,
       error: alreadyInLibrary == true ? null : error ?? this.error,
+      errorType: (status == 'queued' || status == 'done') ? null : errorType ?? this.errorType,
+      providersTried: (status == 'queued' || status == 'done') ? null : providersTried ?? this.providersTried,
       service: service,
       quality: quality,
       playlistName: playlistName,
@@ -271,12 +279,105 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
 
   Future<void> enqueue(Track track, {String? service, String? quality, String? playlistName,
       bool bypassDuplicateCheck = false}) async {
+    await enqueueBatch([track], service: service, quality: quality,
+      playlistName: playlistName, bypassDuplicateCheck: bypassDuplicateCheck);
+  }
+
+  bool _alreadyQueued(Track track) {
+    final id = track.id.trim();
+    final isrc = normalizeHistoryIsrc(track.isrc);
+    return state.any((entry) =>
+        (entry.status == 'queued' || entry.status == 'downloading' ||
+            entry.status == 'finalizing') &&
+        ((id.isNotEmpty && id == entry.track.id.trim()) ||
+            (isrc.isNotEmpty && isrc == normalizeHistoryIsrc(entry.track.isrc))));
+  }
+
+  Future<({int added, int downloaded, int queued})> enqueueBatch(
+    Iterable<Track> tracks, {
+    String? service,
+    String? quality,
+    String? playlistName,
+    bool bypassDuplicateCheck = false,
+  }) async {
+    final candidates = <Track>[];
+    var queued = 0;
+    for (final track in tracks) {
+      if (_alreadyQueued(track)) {
+        queued++;
+      } else {
+        candidates.add(track);
+      }
+    }
+    var downloaded = 0;
+    var added = 0;
+    if (candidates.isEmpty) return (added: added, downloaded: downloaded, queued: queued);
+
+    List<HistoryEntry?>? history;
+    String? dir;
+    if (!bypassDuplicateCheck) {
+      try {
+        final db = await ref.read(historyDatabaseProvider.future);
+        history = await db.findBatch(candidates, strict: true);
+      } catch (e) {
+        debugPrint('[DownloadQueue] history precheck unavailable: $e');
+      }
+      if (ref.mounted && candidates.indexed.any((candidate) =>
+          history?[candidate.$1] == null &&
+          candidate.$2.isrc?.trim().isNotEmpty == true)) {
+        try {
+          await Future.wait([
+            ref.read(folderOrganizationProvider.notifier).ready,
+            ref.read(folderRulesReadyProvider.future),
+            ref.read(filenameTemplateProvider.notifier).ready,
+            ref.read(albumFolderTemplateProvider.notifier).ready,
+          ]);
+          if (ref.mounted) dir = await ref.read(downloadDirProvider.future);
+        } catch (_) {
+          // The worker still handles path errors and checks duplicates at download time.
+        }
+      }
+    }
+
+    for (var i = 0; i < candidates.length && ref.mounted; i++) {
+      final track = candidates[i];
+      if (_alreadyQueued(track)) {
+        queued++;
+        continue;
+      }
+      if (history?[i] != null) {
+        downloaded++;
+        continue;
+      }
+      if (dir != null && track.isrc?.trim().isNotEmpty == true) {
+        final target = _resolveOutputTarget(dir, track, quality: quality, playlistName: playlistName);
+        if (await _indexedDuplicate(track, target.dir) != null) {
+          downloaded++;
+          continue;
+        }
+      }
+      // Another enqueue may have admitted the same recording during the lookup.
+      if (!ref.mounted) break;
+      if (_alreadyQueued(track)) {
+        queued++;
+        continue;
+      }
+      _addQueued(track, service: service, quality: quality, playlistName: playlistName,
+        bypassDuplicateCheck: bypassDuplicateCheck);
+      added++;
+    }
+    if (ref.mounted && added > 0) unawaited(_processQueue());
+    return (added: added, downloaded: downloaded, queued: queued);
+  }
+
+  void _addQueued(Track track, {String? service, String? quality, String? playlistName,
+      required bool bypassDuplicateCheck}) {
     final itemId = 'dl_${DateTime.now().microsecondsSinceEpoch}_${track.id}';
 
     // Register label so QueueItem can resolve track from itemId.
     ref.read(downloadLabelsProvider.notifier).put(itemId, track);
 
-    // Prepend synchronously — visible in the queue immediately on tap.
+    // Keep the most recently admitted item at the front.
     state = [
       DownloadEntry(
         track: track,
@@ -294,9 +395,6 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
 
     printAppLog(LogLevel.info, 'Queue',
         'Enqueued ${track.name} – ${track.artists}; service=${service ?? 'auto'}, quality=${quality ?? 'default'}');
-
-    // Kick sequential processor (no-op if already running).
-    unawaited(_processQueue());
   }
 
   // Mirrors SpotiFLAC's _processQueue(): downloads queued items, preferring
@@ -379,20 +477,27 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     }
   }
 
-  Future<bool> _skipIndexedDuplicate(DownloadEntry entry, String directory) async {
-    if (entry.bypassDuplicateCheck) return false;
-    final isrc = entry.track.isrc;
-    if (isrc == null || isrc.isEmpty) return false;
+  Future<({String? path})?> _indexedDuplicate(Track track, String directory) async {
+    final isrc = track.isrc?.trim();
+    if (isrc == null || isrc.isEmpty) return null;
     try {
       final duplicate = await ref.read(backendBridgeProvider).checkDuplicate(directory, isrc);
-      if (!ref.mounted || duplicate['exists'] != true) return false;
-      final path = (duplicate['filepath'] ?? duplicate['path'])?.toString();
-      _setStatus(entry.itemId, 'done', progressIfDone: 1,
-        filePath: path, alreadyInLibrary: true);
-      await _recordCompletedHistory([entry.copyWith(status: 'done',
-        filePath: path, alreadyInLibrary: true)]);
-      return true;
-    } catch (_) { return false; }
+      if (!ref.mounted || duplicate['exists'] != true) return null;
+      return (path: (duplicate['filepath'] ?? duplicate['path'])?.toString(),);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> _skipIndexedDuplicate(DownloadEntry entry, String directory) async {
+    if (entry.bypassDuplicateCheck) return false;
+    final duplicate = await _indexedDuplicate(entry.track, directory);
+    if (!ref.mounted || duplicate == null) return false;
+    _setStatus(entry.itemId, 'done', progressIfDone: 1,
+      filePath: duplicate.path, alreadyInLibrary: true);
+    await _recordCompletedHistory([entry.copyWith(status: 'done',
+      filePath: duplicate.path, alreadyInLibrary: true)]);
+    return true;
   }
 
   final Map<String, String> _recordedHistory = {};
@@ -514,6 +619,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       trackName: entry.track.name,
       artistName: entry.track.artists,
       outputDir: target.dir,
+      downloadRoot: dir,
+      bypassDuplicateCheck: entry.bypassDuplicateCheck,
       filenameFormat: target.template,
       albumName: entry.track.albumName,
       albumArtist: albumArtistForMetadata(
@@ -561,8 +668,6 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     final provider = (ref.read(extensionsProvider).value ?? const <InstalledExtension>[])
         .where((e) => e.id == resolvedService).firstOrNull;
     return {...req.toJson(),
-      'download_root': dir,
-      if (entry.bypassDuplicateCheck) 'bypass_duplicate_check': true,
       'network_concurrency_limit': provider?.maxConcurrentDownloads ?? 3};
   }
 
@@ -724,6 +829,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       bytesReceived: item.bytesReceived,
       totalBytes: item.bytesTotal > 0 ? item.bytesTotal : entry.totalBytes,
       error: foldRetryAfterSeconds(item.error, item.retryAfterSeconds),
+      errorType: item.errorType,
+      providersTried: item.providersTried,
       verificationService: item.service,
       resolvedService: item.resolvedService,
       filePath: existingPath ?? item.filePath,
@@ -802,6 +909,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         trackName: next.track.name,
         artistName: next.track.artists,
         outputDir: target.dir,
+        downloadRoot: dir,
+        bypassDuplicateCheck: next.bypassDuplicateCheck,
         filenameFormat: target.template,
         albumName: next.track.albumName,
         albumArtist: albumArtistForMetadata(
@@ -900,6 +1009,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         progressIfDone: failed ? null : 1.0,
         filePath: res['file_path']?.toString(),
         error: failed ? (err?.isNotEmpty == true ? err : 'unknown') : null,
+        errorType: failed ? res['error_type']?.toString() : null,
+        providersTried: failed ? (res['providers_tried'] as num?)?.toInt() : null,
         verificationService:
             failed && (resultService?.isNotEmpty ?? false) ? resultService : null,
         resolvedService:
@@ -1115,8 +1226,10 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     final entry = state.where((e) => e.itemId == itemId).firstOrNull;
     if (entry == null) return;
     _removeLocal(itemId);
-    unawaited(enqueue(entry.track, service: entry.service, quality: entry.quality, playlistName: entry.playlistName,
-      bypassDuplicateCheck: bypassDuplicateCheck));
+    if (_alreadyQueued(entry.track)) return;
+    _addQueued(entry.track, service: entry.service, quality: entry.quality, playlistName: entry.playlistName,
+      bypassDuplicateCheck: bypassDuplicateCheck || entry.bypassDuplicateCheck);
+    unawaited(_processQueue());
   }
 
   void remove(String itemId) {
@@ -1231,7 +1344,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
   }
 
   void _setStatus(String itemId, String status,
-      {double? progressIfDone, String? error, String? verificationService,
+      {double? progressIfDone, String? error, String? errorType, int? providersTried,
+      String? verificationService,
       String? resolvedService, String? filePath, bool? alreadyInLibrary}) {
     state = state.map((entry) {
       if (entry.itemId != itemId) return entry;
@@ -1239,6 +1353,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         status: status,
         progress: progressIfDone ?? entry.progress,
         error: error,
+        errorType: errorType,
+        providersTried: providersTried,
         verificationService: verificationService,
         resolvedService: resolvedService,
         filePath: filePath,

@@ -290,6 +290,19 @@ class RustEngineTest {
 
     // --- methods ---
     private val outputDir: File get() = File(files, "Artist/Album")
+    private fun downloadRequest(dir: File = outputDir) =
+        JSONObject().put("output_dir", dir.path).put("download_root", dir.path)
+
+    @Test fun missingDownloadRootFailsBeforeCreatingOutputDirectory() {
+        init()
+        val request = JSONObject().put("output_dir", outputDir.path)
+        val result = JSONObject(engine.downloadByStrategy(request.toString()))
+        assertFalse(result.getBoolean("success"))
+        assertTrue(result.getString("error").contains("download root"))
+        assertFalse(outputDir.exists())
+        assertEquals(0, fake.leasesOpened)
+        assertFalse(fake.calls.contains("download"))
+    }
 
     @Test fun onlyDownloadCreatesMissingOutputDirectoryBeforeGrant() {
         init()
@@ -301,7 +314,7 @@ class RustEngineTest {
         assertThrows<IllegalStateException> { engine.readTrackMetadata(File(outputDir, "track.flac").path) }
         assertFalse(outputDir.exists())
 
-        val result = engine.downloadByStrategy(JSONObject().put("output_dir", outputDir.path).toString())
+        val result = engine.downloadByStrategy(downloadRequest().put("download_root", files.path).toString())
         assertTrue(JSONObject(result).getBoolean("success"))
         assertTrue(outputDir.isDirectory)
         assertEquals(0, fake.openLeases)
@@ -321,7 +334,7 @@ class RustEngineTest {
     @Test fun outputDirectoryOccupiedByFileFailsBeforeGrant() {
         init()
         val occupied = tmp.newFile()
-        val result = engine.downloadByStrategy(JSONObject().put("output_dir", occupied.path).toString())
+        val result = engine.downloadByStrategy(downloadRequest(occupied).toString())
         assertFalse(JSONObject(result).getBoolean("success"))
         assertFalse(fake.calls.contains("download"))
         assertEquals(0, fake.leasesOpened)
@@ -342,7 +355,7 @@ class RustEngineTest {
         init()
         fake.downloadResult = JSONObject().put("success", true).put("isrc", "ISRC1")
             .put("file_path", File(outputDir, "a.flac").path).toString()
-        val res = engine.downloadByStrategy("{\"item_id\":\"1\",\"output_dir\":\"${outputDir.path}\",\"isrc\":\"REQ\"}")
+        val res = engine.downloadByStrategy(downloadRequest().put("item_id", "1").put("isrc", "REQ").toString())
         assertTrue(JSONObject(res).getBoolean("success"))
         assertTrue(fake.calls.contains("grant:${outputDir.canonicalPath}"))
         assertTrue(fake.calls.contains("addIsrc:${outputDir.path}:ISRC1:${outputDir.path}/a.flac"))
@@ -352,7 +365,7 @@ class RustEngineTest {
     @Test fun postDownloadRunsInsideGrantAndReclassifiesPreflightFailure() {
         init()
         fake.calls.clear()
-        val request = JSONObject().put("output_dir", outputDir.path)
+        val request = downloadRequest()
             .put("track_name", "One More Time").put("embed_lyrics", true)
             .put("embed_metadata", true).toString()
         fake.downloadResult = "{\"success\":true,\"file_path\":\"${outputDir.path}/new.flac\"}"
@@ -372,17 +385,17 @@ class RustEngineTest {
 
     @Test fun inBandDownloadFailureIsReturnedUnchangedAndNotIndexed() {
         init(); fake.downloadResult = "{\"success\":false,\"error\":\"x\",\"error_type\":\"network\"}"
-        val res = JSONObject(engine.downloadByStrategy("{\"output_dir\":\"${outputDir.path}\"}"))
+        val res = JSONObject(engine.downloadByStrategy(downloadRequest().toString()))
         assertFalse(res.getBoolean("success")); assertEquals("network", res.getString("error_type"))
         assertFalse(fake.calls.any { it.startsWith("addIsrc") })
     }
 
     @Test fun grantScopesAreReleasedOnEveryPath() {
         init()
-        engine.downloadByStrategy("{\"output_dir\":\"${outputDir.path}\"}")
-        fake.downloadResult = "{\"success\":false}"; engine.downloadByStrategy("{\"output_dir\":\"${outputDir.path}\"}")
+        engine.downloadByStrategy(downloadRequest().toString())
+        fake.downloadResult = "{\"success\":false}"; engine.downloadByStrategy(downloadRequest().toString())
         fake.downloadThrows = IllegalStateException("structural")
-        val failed = JSONObject(engine.downloadByStrategy("{\"output_dir\":\"${outputDir.path}\"}"))
+        val failed = JSONObject(engine.downloadByStrategy(downloadRequest().toString()))
         assertFalse(failed.getBoolean("success"))
         assertEquals("unknown", failed.getString("error_type"))
         engine.scanLibraryFolder("/lib"); engine.checkDuplicate(outputDir.path, "I")
@@ -392,7 +405,7 @@ class RustEngineTest {
 
     @Test fun thrownDownloadErrorReturnsUnknownFailure() {
         init(); fake.downloadThrows = IllegalStateException("network broke")
-        val result = JSONObject(engine.downloadByStrategy("{\"output_dir\":\"${outputDir.path}\"}"))
+        val result = JSONObject(engine.downloadByStrategy(downloadRequest().toString()))
         assertFalse(result.getBoolean("success"))
         assertEquals("network broke", result.getString("error"))
         assertEquals("unknown", result.getString("error_type"))
@@ -401,7 +414,7 @@ class RustEngineTest {
 
     @Test fun cancelledDownloadErrorReturnsCancelledFailure() {
         init(); fake.downloadThrows = IllegalStateException("Download Cancelled")
-        val result = JSONObject(engine.downloadByStrategy("{\"output_dir\":\"${outputDir.path}\"}"))
+        val result = JSONObject(engine.downloadByStrategy(downloadRequest().toString()))
         assertFalse(result.getBoolean("success"))
         assertEquals("cancelled", result.getString("error_type"))
     }

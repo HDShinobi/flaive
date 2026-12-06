@@ -194,6 +194,12 @@
       }
     }
   },
+  "batchSkippedDownloaded": "Bỏ qua {count} bài đã tải",
+  "batchSkippedQueued": "Bỏ qua {count} bài đã có trong hàng đợi",
+  "queueNotFoundOnProvider": "Không tìm thấy trên {provider}",
+  "queueNotFoundOnSources": "Không tìm thấy trên {count} nguồn",
+  "queueTriedProvider": "Đã thử {provider}",
+  "queueSourcesTried": "Đã thử {count} nguồn",
   "batchAddedToQueue": "Đã thêm {count} bài vào hàng đợi",
   "@batchAddedToQueue": {
     "placeholders": {
@@ -472,6 +478,8 @@
   "lyricsTranslation": "Bản dịch từ NetEase",
   "lyricsRomanization": "Phiên âm Latin từ NetEase",
   "lyricsMultiPerson": "Tách giọng hát trong lời đồng bộ từng từ",
+  "lyricsPreferBestTiming": "Ưu tiên lời có timing tốt nhất",
+  "lyricsPreferBestTimingSubtitle": "Khi tắt, lấy lời từ nguồn đầu tiên có kết quả theo thứ tự ưu tiên.",
   "lyricsAppleWordSync": "Đồng bộ từng từ Apple Music (ELRC)",
   "lyricsMusixmatchLanguage": "Ngôn ngữ Musixmatch",
   "lyricsLanguageHint": "Mã ngôn ngữ (vd. vi, en); để trống để tự chọn",

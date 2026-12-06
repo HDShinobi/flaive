@@ -26,7 +26,7 @@ class FakeHiResGuardTest {
     ): FakeHiResGuard.Result {
         original.writeText("original")
         return FakeHiResGuard.run("item", original.path, JSONObject().put("quality", "hires").put("isrc", "ABC")
-            .put("output_dir", outputDir.path).toString(), root,
+            .put("output_dir", outputDir.path).put("download_root", temp.root.path).toString(), root,
             check ?: { path, options ->
                 if (JSONObject(options).has("verify_replacement_path")) {
                     assertEquals("original", File(path).readText())
@@ -71,6 +71,7 @@ class FakeHiResGuardTest {
             val request = JSONObject(it)
             assertEquals("cd", request.getString("quality"))
             assertEquals("ABC", request.getString("isrc"))
+            assertEquals(temp.root.path, request.getString("download_root"))
             assertTrue(request.getBoolean("bypass_duplicate_check"))
             assertFalse(original.exists())
             original.writeText("CD")

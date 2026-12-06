@@ -7,7 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lossless_music_download/l10n/app_localizations.dart';
 import 'package:lossless_music_download/providers/extensions_provider.dart';
 import 'package:lossless_music_download/models/installed_extension.dart';
+import 'package:lossless_music_download/models/lyrics_settings.dart';
 import 'package:lossless_music_download/screens/lyrics_settings_screen.dart';
+import 'package:lossless_music_download/services/backend_bridge.dart';
 
 class _Extensions extends ExtensionsController {
   @override
@@ -61,6 +63,21 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('best timing defaults on and persists the off value for startup', (tester) async {
+    await showPage(tester);
+    final toggle = find.byKey(const ValueKey('prefer_best_timing'));
+    await tester.scrollUntilVisible(toggle, 250, scrollable: find.byType(Scrollable).first);
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    final update = calls.singleWhere((call) => call.method == 'setLyricsFetchOptions');
+    expect(jsonDecode(update.arguments['options_json'] as String), {'prefer_best_timing': false});
+    expect((await LyricsSettings.load()).options, {'prefer_best_timing': false});
+    await BackendBridge().initExtensionSystem('/ext', '/data');
+    expect(jsonDecode(calls.last.arguments['options_json'] as String), {'prefer_best_timing': false});
+  });
 
   testWidgets(
     'reorder and disable persist and apply; only lyrics extensions appear',

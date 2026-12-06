@@ -474,6 +474,36 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
+  String batchSkippedDownloaded(int count) {
+    return 'Bỏ qua $count bài đã tải';
+  }
+
+  @override
+  String batchSkippedQueued(int count) {
+    return 'Bỏ qua $count bài đã có trong hàng đợi';
+  }
+
+  @override
+  String queueNotFoundOnProvider(String provider) {
+    return 'Không tìm thấy trên $provider';
+  }
+
+  @override
+  String queueNotFoundOnSources(int count) {
+    return 'Không tìm thấy trên $count nguồn';
+  }
+
+  @override
+  String queueTriedProvider(String provider) {
+    return 'Đã thử $provider';
+  }
+
+  @override
+  String queueSourcesTried(int count) {
+    return 'Đã thử $count nguồn';
+  }
+
+  @override
   String batchAddedToQueue(int count) {
     return 'Đã thêm $count bài vào hàng đợi';
   }
@@ -1040,6 +1070,13 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get lyricsMultiPerson => 'Tách giọng hát trong lời đồng bộ từng từ';
+
+  @override
+  String get lyricsPreferBestTiming => 'Ưu tiên lời có timing tốt nhất';
+
+  @override
+  String get lyricsPreferBestTimingSubtitle =>
+      'Khi tắt, lấy lời từ nguồn đầu tiên có kết quả theo thứ tự ưu tiên.';
 
   @override
   String get lyricsAppleWordSync => 'Đồng bộ từng từ Apple Music (ELRC)';

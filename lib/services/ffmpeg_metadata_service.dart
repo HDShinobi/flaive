@@ -62,8 +62,7 @@ class FfmpegMetadataService {
     Map<String, String> metadata,
     String? coverPath,
   ) async {
-    final replacement = coverPath == null ? null : await _coverPictureBase64(coverPath);
-    final picture = replacement ?? await _existingOpusPicture(opusPath);
+    final picture = await vorbisPicture(opusPath, coverPath: coverPath);
     final tempOutput = await _nextTempPath('.opus');
     final args = <String>[
       '-v', 'error', '-hide_banner',
@@ -80,6 +79,12 @@ class FfmpegMetadataService {
     }
     args..add(tempOutput)..add('-y');
     return _runAndReplace(args, tempOutput, opusPath, 'Opus');
+  }
+
+  /// Encodes replacement artwork, or preserves the input's attached cover.
+  static Future<String?> vorbisPicture(String path, {String? coverPath}) async {
+    final replacement = coverPath == null ? null : await _coverPictureBase64(coverPath);
+    return replacement ?? await _existingOpusPicture(path);
   }
 
   // FFmpeg exposes the Vorbis picture comment as a video stream. The Opus
@@ -486,29 +491,24 @@ Future<void> applyReEnrichFfmpeg(
     }
     final hasCover =
         cover != null && cover.isNotEmpty && await File(cover).exists();
+    final vorbis = ext == '.opus' || ext == '.ogg';
     final args = <String>['-v', 'error', '-hide_banner', '-i', path];
-    if (hasCover) args.addAll(['-i', cover]);
+    if (hasCover && !vorbis) args.addAll(['-i', cover]);
     args.addAll([
       '-map',
-      hasCover ? '0:a' : '0',
+      hasCover || vorbis ? '0:a' : '0',
       '-map_metadata',
       '0',
       '-c',
       'copy',
     ]);
-    final vorbis = ext == '.opus' || ext == '.ogg';
     if (hasCover && !vorbis) {
       args.addAll(['-map', '1:v', '-disposition:v:0', 'attached_pic']);
     }
-    if (hasCover && vorbis) {
-      final bytes = await File(cover).readAsBytes();
-      tags['METADATA_BLOCK_PICTURE'] =
-          FfmpegMetadataService.createMetadataBlockPictureBase64(
-            bytes,
-            FfmpegMetadataService.sniffMime(cover, bytes),
-          );
-    }
     if (vorbis) {
+      final picture = await FfmpegMetadataService.vorbisPicture(
+        path, coverPath: hasCover ? cover : null,
+      );
       // normalizeToVorbisComments deliberately accepts only audio metadata.
       final vorbisTags = FfmpegMetadataService.normalizeToVorbisComments(tags);
       for (final tag in vorbisTags.entries) {
@@ -532,13 +532,13 @@ Future<void> applyReEnrichFfmpeg(
                   .toSet()
             : [tag.value];
         for (final value in values) {
-          args.addAll(['-metadata', '${tag.key}=$value']);
+          args.addAll(['-metadata:s:a', '${tag.key}=$value']);
         }
       }
-      if (tags['METADATA_BLOCK_PICTURE'] != null) {
+      if (picture != null) {
         args.addAll([
-          '-metadata',
-          'METADATA_BLOCK_PICTURE=${tags['METADATA_BLOCK_PICTURE']}',
+          '-metadata:s:a',
+          'METADATA_BLOCK_PICTURE=$picture',
         ]);
       }
     } else {

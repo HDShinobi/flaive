@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
+import org.json.JSONObject
 
 /** Admission gate: pausing drains admitted work, without touching engine cancellation leases. */
 internal class NativeQueueGate(limit: Int) {
@@ -67,6 +68,8 @@ internal data class NativeWorkerItemState(
     var bytesReceived: Long = 0L,
     var bytesTotal: Long = 0L,
     var error: String? = null,
+    var errorType: String? = null,
+    var providersTried: Int? = null,
     // Seconds the backend asked us to wait before retrying a rate-limited
     // (HTTP 429) item, from the download result's `retry_after_seconds`.
     // 0 when absent. Surfaced to Dart so its backoff honors the server's
@@ -82,6 +85,31 @@ internal data class NativeWorkerItemState(
     var alreadyExists: Boolean = false,
     var replacedFakeHiRes: Boolean = false,
 ) {
+    fun applyFailure(result: JSONObject) {
+        status = "failed"
+        error = result.optString("error", "unknown")
+        errorType = result.optString("error_type", "").ifEmpty { null }
+        providersTried = result.optInt("providers_tried", -1).takeIf { it >= 0 }
+        retryAfterSeconds = result.optInt("retry_after_seconds", 0)
+        service = result.optString("service", "").ifEmpty { null }
+    }
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("item_id", itemId)
+        .put("status", status)
+        .put("progress", progress)
+        .put("bytes_received", bytesReceived)
+        .put("bytes_total", bytesTotal)
+        .put("already_exists", alreadyExists)
+        .put("replaced_fake_hires", replacedFakeHiRes)
+        .apply { error?.let { put("error", it) } }
+        .apply { errorType?.let { put("error_type", it) } }
+        .apply { providersTried?.let { put("providers_tried", it) } }
+        .apply { if (retryAfterSeconds > 0) put("retry_after_seconds", retryAfterSeconds) }
+        .apply { service?.let { put("service", it) } }
+        .apply { resolvedService?.let { put("resolved_service", it) } }
+        .apply { filePath?.let { put("file_path", it) } }
+
     fun requeueOnStop() {
         if (status != "downloading" && status != "finalizing") return
         status = "queued"

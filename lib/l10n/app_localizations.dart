@@ -992,6 +992,42 @@ abstract class AppLocalizations {
   /// **'{count} selected'**
   String selectionCount(int count);
 
+  /// No description provided for @batchSkippedDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped {count} already downloaded'**
+  String batchSkippedDownloaded(int count);
+
+  /// No description provided for @batchSkippedQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped {count} already queued'**
+  String batchSkippedQueued(int count);
+
+  /// No description provided for @queueNotFoundOnProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Not found on {provider}'**
+  String queueNotFoundOnProvider(String provider);
+
+  /// No description provided for @queueNotFoundOnSources.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Not found on 1 source} other{Not found on {count} sources}}'**
+  String queueNotFoundOnSources(int count);
+
+  /// No description provided for @queueTriedProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Tried {provider}'**
+  String queueTriedProvider(String provider);
+
+  /// No description provided for @queueSourcesTried.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Tried 1 source} other{Tried {count} sources}}'**
+  String queueSourcesTried(int count);
+
   /// No description provided for @batchAddedToQueue.
   ///
   /// In en, this message translates to:
@@ -2017,6 +2053,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Separate singers in word-synced lyrics'**
   String get lyricsMultiPerson;
+
+  /// No description provided for @lyricsPreferBestTiming.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefer best-timed lyrics'**
+  String get lyricsPreferBestTiming;
+
+  /// No description provided for @lyricsPreferBestTimingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'When off, use the first lyrics found in provider order.'**
+  String get lyricsPreferBestTimingSubtitle;
 
   /// No description provided for @lyricsAppleWordSync.
   ///

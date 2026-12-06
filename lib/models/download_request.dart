@@ -4,7 +4,7 @@ class DownloadRequest {
   final String trackName, artistName, outputDir;
   final String? itemId, albumName, albumArtist, isrc, spotifyId, qobuzId,
       tidalId, coverUrl, releaseDate, composer, quality, source, service,
-      filenameFormat;
+      filenameFormat, downloadRoot;
   final int? durationMs, trackNumber, discNumber, totalTracks, totalDiscs;
   final bool useExtensions, useFallback, embedMetadata, embedMaxQualityCover,
       embedLyrics, writeLrcSidecar, redownloadFakeHiRes;
@@ -13,6 +13,7 @@ class DownloadRequest {
   /// Set when the picked quality is FLAC and the source is known to deliver it
   /// wrapped in MP4 (see InstalledExtension.requiresContainerConversion).
   final bool requiresContainerConversion;
+  final bool bypassDuplicateCheck;
   final bool autoConvertDownloads;
   final String autoConvertFormat, autoConvertBitrate;
   final int autoConvertMaxBitDepth, autoConvertMaxSampleRate;
@@ -36,6 +37,8 @@ class DownloadRequest {
   const DownloadRequest({
     required this.trackName, required this.artistName, required this.outputDir,
     this.itemId,
+    this.downloadRoot,
+    this.bypassDuplicateCheck = false,
     this.albumName, this.albumArtist, this.isrc, this.spotifyId, this.qobuzId,
     this.tidalId, this.coverUrl, this.releaseDate, this.composer,
     this.durationMs, this.trackNumber, this.discNumber, this.totalTracks,
@@ -77,6 +80,8 @@ class DownloadRequest {
         'track_name': trackName,
         'artist_name': artistName,
         'output_dir': outputDir,
+        if (downloadRoot != null) 'download_root': downloadRoot,
+        if (bypassDuplicateCheck) 'bypass_duplicate_check': true,
         if (itemId != null) 'item_id': itemId,
         if (albumName != null) 'album_name': albumName,
         if (albumArtist != null) 'album_artist': albumArtist,

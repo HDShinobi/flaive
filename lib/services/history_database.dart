@@ -6,7 +6,7 @@ import '../models/track.dart';
 import '../models/library_entry.dart';
 
 String _text(String? value) => (value ?? '').trim().toLowerCase();
-String _isrc(String? value) =>
+String normalizeHistoryIsrc(String? value) =>
     (value ?? '').trim().toUpperCase().replaceAll(RegExp(r'[-\s]'), '');
 String _match(Track track) =>
     track.name.trim().isEmpty || track.artists.trim().isEmpty
@@ -120,7 +120,7 @@ class HistoryEntry {
       'file_size': fileSize,
       'downloaded_at': downloadedAt.millisecondsSinceEpoch,
       'cover_url': track.coverUrl,
-      'isrc_norm': _isrc(track.isrc),
+      'isrc_norm': normalizeHistoryIsrc(track.isrc),
       'match_key': _match(track),
       'search_text': '${_text(track.name)} ${_text(track.artists)}',
     };
@@ -230,7 +230,7 @@ class HistoryDatabase {
           batch.update(
             'history',
             {
-              'isrc_norm': _isrc(entry.track.isrc),
+              'isrc_norm': normalizeHistoryIsrc(entry.track.isrc),
               'match_key': _match(entry.track),
               'search_text':
                   '${_text(entry.track.name)} ${_text(entry.track.artists)}',
@@ -447,9 +447,9 @@ class HistoryDatabase {
           clauses.add('(source = ? AND provider_track_id = ?)');
           args.addAll([identity.source, identity.id]);
         }
-        if (_isrc(track.isrc).isNotEmpty) {
+        if (normalizeHistoryIsrc(track.isrc).isNotEmpty) {
           clauses.add('isrc_norm = ?');
-          args.add(_isrc(track.isrc));
+          args.add(normalizeHistoryIsrc(track.isrc));
         }
         if (!strict && _match(track).isNotEmpty) {
           clauses.add('match_key = ?');
@@ -478,8 +478,8 @@ class HistoryDatabase {
                     other.source != 'library_scan' &&
                     identity == other,
               1 =>
-                _isrc(track.isrc).isNotEmpty &&
-                    _isrc(track.isrc) == _isrc(entry.track.isrc),
+                normalizeHistoryIsrc(track.isrc).isNotEmpty &&
+                    normalizeHistoryIsrc(track.isrc) == normalizeHistoryIsrc(entry.track.isrc),
               _ =>
                 _match(track).isNotEmpty &&
                     _match(track) == _match(entry.track) &&
@@ -535,8 +535,8 @@ class HistoryDatabase {
   }
 
   bool _sameScannedIdentity(HistoryEntry entry, LibraryEntry candidate) {
-    final isrc = _isrc(entry.track.isrc);
-    if (isrc.isNotEmpty && isrc == _isrc(candidate.isrc)) return true;
+    final isrc = normalizeHistoryIsrc(entry.track.isrc);
+    if (isrc.isNotEmpty && isrc == normalizeHistoryIsrc(candidate.isrc)) return true;
     if (candidate.tagsFromFallback) return false;
     final title = _text(entry.track.name);
     final artist = _text(entry.track.artists);

@@ -147,8 +147,12 @@ void main() {
     _test('Dart $outcome logs exactly once', (tester) async {
       final rig = _Rig(native: false);
       addTearDown(rig.dispose);
-      rig.bridge.duplicate = outcome == 'duplicate';
+      if (outcome == 'duplicate') await rig.queue.pause();
       await rig.queue.enqueue(_track, service: 'soundcloud');
+      if (outcome == 'duplicate') {
+        rig.bridge.duplicate = true;
+        await rig.queue.resume();
+      }
       await tester.pump();
       if (outcome == 'exception') {
         rig.bridge.result.completeError(StateError('broken'));

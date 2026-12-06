@@ -9,6 +9,7 @@ import 'package:lossless_music_download/l10n/app_localizations.dart';
 import '../models/download_progress.dart';
 import '../providers/download_queue_provider.dart';
 import '../providers/downloads_provider.dart';
+import '../providers/extensions_provider.dart';
 import '../util/queue_view.dart';
 import '../widgets/queue_item.dart';
 
@@ -24,6 +25,13 @@ class QueueScreen extends ConsumerWidget {
 
     // Watch the client-side persistent queue.
     final entries = ref.watch(downloadQueueProvider);
+    final extensions = entries.any((e) => e.status == 'failed' && e.providersTried == 1)
+        ? ref.watch(extensionsProvider).value
+        : null;
+    final sourceNames = <String, String>{
+      if (extensions != null)
+        for (final extension in extensions) extension.id: extension.displayName,
+    };
 
     final reason = ref.watch(queuePauseReasonProvider);
     final controller = ref.read(downloadQueueProvider.notifier);
@@ -75,7 +83,7 @@ class QueueScreen extends ConsumerWidget {
         itemCount: entries.length,
         itemBuilder: (context, index) {
           final e = entries[index];
-          return QueueItem(view: _viewOf(e));
+          return QueueItem(view: _viewOf(e, t, sourceNames));
         },
       );
     }
@@ -131,7 +139,32 @@ class QueueScreen extends ConsumerWidget {
     );
   }
 
-  QueueItemView _viewOf(DownloadEntry e) {
+  QueueItemView _viewOf(
+    DownloadEntry e,
+    AppLocalizations t,
+    Map<String, String> sourceNames,
+  ) {
+    final count = e.providersTried ?? 0;
+    final source = (e.verificationService ?? e.service)?.trim();
+    var error = e.error;
+    if (e.status == 'failed' && count > 0) {
+      final onlySource = count == 1 && source != null && source.isNotEmpty
+          ? sourceNames[source] ?? source
+          : null;
+      if (e.errorType == 'not_found') {
+        error = onlySource == null
+            ? t.queueNotFoundOnSources(count)
+            : t.queueNotFoundOnProvider(onlySource);
+      } else {
+        error = [
+          if (error != null && error.isNotEmpty) error,
+          if (onlySource == null)
+            t.queueSourcesTried(count)
+          else
+            t.queueTriedProvider(onlySource),
+        ].join(' · ');
+      }
+    }
     return QueueItemView(
       progress: DownloadProgress(
         itemId: e.itemId,
@@ -143,7 +176,7 @@ class QueueScreen extends ConsumerWidget {
       totalBytes: e.totalBytes,
       speedBytesPerSec: e.speedBytesPerSec,
       eta: e.eta,
-      error: e.error,
+      error: error,
       alreadyInLibrary: e.alreadyInLibrary,
       replacedFakeHiRes: e.replacedFakeHiRes,
       service: e.service,
