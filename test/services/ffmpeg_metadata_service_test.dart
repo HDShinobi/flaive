@@ -1,10 +1,83 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lossless_music_download/services/ffmpeg_metadata_service.dart';
 
 void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('preserve downloaded artwork while tagging', () {
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    late Directory dir;
+    final originalRunner = FfmpegMetadataService.execRunner;
+    final originalProbe = FfmpegMetadataService.opusHasCover;
+
+    setUp(() async {
+      final root = Directory('${Directory.systemTemp.path}/codex-scratch');
+      await root.create(recursive: true);
+      dir = await root.createTemp('download-artwork-');
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+    });
+
+    tearDown(() async {
+      FfmpegMetadataService.execRunner = originalRunner;
+      FfmpegMetadataService.opusHasCover = originalProbe;
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+      await dir.delete(recursive: true);
+    });
+
+    for (final ext in ['m4a', 'mp3']) {
+      test('$ext maps existing art and replaces it when a cover is supplied', () async {
+        final song = await File('${dir.path}/song.$ext').writeAsString('song');
+        final cover = await File('${dir.path}/cover.jpg').writeAsString('art');
+        final calls = <List<String>>[];
+        FfmpegMetadataService.execRunner = (args) async {
+          calls.add(args);
+          await File(args[args.length - 2]).writeAsString('tagged');
+          return true;
+        };
+        expect(await FfmpegMetadataService.embed(filePath: song.path, metadata: {}), isTrue);
+        expect(await FfmpegMetadataService.embed(
+          filePath: song.path, metadata: {}, coverPath: cover.path,
+        ), isTrue);
+        expect(calls.first, containsAllInOrder([
+          '-map', '0:v?', '-c:v', 'copy', '-disposition:v', 'attached_pic',
+        ]));
+        expect(calls.last, containsAllInOrder(['-i', cover.path, '-map', '1:v']));
+        expect(calls.last, isNot(contains('0:v?')));
+        if (ext == 'm4a') expect(calls.first, containsAllInOrder(['-f', 'mp4']));
+      });
+    }
+
+    test('Opus retains artwork as a picture comment and cleans the extracted image', () async {
+      final song = await File('${dir.path}/song.opus').writeAsString('song');
+      final picture = [0xff, 0xd8, 0xff, 0xdb];
+      FfmpegMetadataService.opusHasCover = (path) async => path == song.path;
+      final calls = <List<String>>[];
+      FfmpegMetadataService.execRunner = (args) async {
+        calls.add(args);
+        if (args.contains('image2')) {
+          await File(args.last).writeAsBytes(picture);
+        } else {
+          await File(args[args.length - 2]).writeAsString('tagged');
+        }
+        return true;
+      };
+
+      expect(await FfmpegMetadataService.embed(filePath: song.path, metadata: {}), isTrue);
+      expect(calls.first, containsAllInOrder(['-map', '0:v:0', '-c:v', 'copy']));
+      final comment = calls.last.singleWhere((arg) => arg.startsWith('METADATA_BLOCK_PICTURE='));
+      final block = base64Decode(comment.substring('METADATA_BLOCK_PICTURE='.length));
+      expect(block.sublist(block.length - picture.length), picture);
+      expect(calls.last, isNot(contains('0:v?')));
+      expect(File(calls.first.last).existsSync(), isFalse);
+    });
+  });
+
   group('normalizeToVorbisComments', () {
     test('maps and keeps canonical keys, drops empties', () {
       final v = FfmpegMetadataService.normalizeToVorbisComments({

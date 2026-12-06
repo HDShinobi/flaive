@@ -2,6 +2,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lossless_music_download/models/track.dart';
 
 void main() {
+  test('uses the first usable cover reference', () {
+    expect(Track.fromJson({
+      'cover_url': ' ',
+      'images': ' //example.com/cover.jpg ',
+    }).coverUrl, 'https://example.com/cover.jpg');
+    expect(Track.fromJson({
+      'cover_url': 'null',
+      'images': 'N/A',
+      'cover': '/local/cover.jpg',
+    }).coverUrl, '/local/cover.jpg');
+  });
+
   group('Track.isSingle', () {
     Track track({String? type, int? count, String? album}) => Track(
       id: 's',

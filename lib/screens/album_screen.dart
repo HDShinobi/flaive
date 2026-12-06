@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../utils/cover_reference.dart';
 import '../utils/service_track_link.dart';
 import '../l10n/app_localizations.dart';
 import '../models/track.dart';
@@ -65,8 +66,25 @@ AlbumData albumFromProviderMetadata(
   final info = result['album_info'] as Map<String, dynamic>? ?? const {};
   final rawTracks =
       (result['track_list'] ?? result['tracks']) as List? ?? const [];
-  final tracks =
-      rawTracks.whereType<Map<String, dynamic>>().map(Track.fromJson).toList();
+  final separator = args.id.indexOf(':');
+  final provider = separator > 0 ? args.id.substring(0, separator) : null;
+  final playlistInfo = result['playlist_info'];
+  final playlistCover = args.resourceType == 'playlist' && playlistInfo is Map
+      ? normalizeCoverReference(playlistInfo['cover_url'])
+      : null;
+  final tracks = rawTracks.whereType<Map<String, dynamic>>().map((track) {
+    return Track.fromJson({
+      ...track,
+      if (_providerId(track['provider_id']) == null &&
+          !((track['id']?.toString() ?? '').contains(':')))
+        'provider_id': provider,
+      // The engine uses the playlist image when a row had no artwork.
+      // Recover the track's own album art before using that row to download.
+      if (playlistCover != null)
+        for (final key in ['cover_url', 'images'])
+          if (normalizeCoverReference(track[key]) == playlistCover) key: null,
+    });
+  }).toList();
   return AlbumData(
     name: result['name']?.toString() ?? info['name']?.toString() ?? args.name,
     artist: result['artists']?.toString() ??
@@ -74,10 +92,10 @@ AlbumData albumFromProviderMetadata(
         info['artists']?.toString() ??
         info['artist']?.toString() ??
         args.artist,
-    coverUrl: result['cover_url']?.toString() ??
-        result['images']?.toString() ??
-        info['cover_url']?.toString() ??
-        info['images']?.toString() ??
+    coverUrl: normalizeCoverReference(result['cover_url']) ??
+        normalizeCoverReference(result['images']) ??
+        normalizeCoverReference(info['cover_url']) ??
+        normalizeCoverReference(info['images']) ??
         args.coverUrl,
     tracks: tracks,
   );
@@ -94,7 +112,12 @@ AlbumData albumFromSpotifyResult(
   if ((type == 'album' || type == 'playlist') && result['tracks'] is List) {
     tracks = (result['tracks'] as List)
         .whereType<Map<String, dynamic>>()
-        .map(Track.fromJson)
+        .map((track) => Track.fromJson({
+          ...track,
+          if (_providerId(track['provider_id']) == null &&
+              !((track['id']?.toString() ?? '').contains(':')))
+            'provider_id': result['extension_id'],
+        }))
         .toList();
   }
   return AlbumData(
@@ -102,8 +125,8 @@ AlbumData albumFromSpotifyResult(
     artist: result['artist']?.toString() ??
         result['artists']?.toString() ??
         args.artist,
-    coverUrl: result['images']?.toString() ??
-        result['cover_url']?.toString() ??
+    coverUrl: normalizeCoverReference(result['images']) ??
+        normalizeCoverReference(result['cover_url']) ??
         args.coverUrl,
     tracks: tracks,
   );
@@ -143,6 +166,20 @@ Future<AlbumData> resolveAlbumData(
   final result =
       await bridge.handleUrl('https://open.spotify.com/$type/${args.id}');
   return result == null ? fallback : albumFromSpotifyResult(result, args);
+}
+
+String? _providerId(Object? value) {
+  if (value is! String) return null;
+  final id = value.trim();
+  return id.isEmpty || id.toLowerCase() == 'null' ? null : id;
+}
+
+Track albumDownloadTrack(Track track, String resourceType, String? headerCover) {
+  if (resourceType != 'album' || normalizeCoverReference(track.coverUrl) != null) {
+    return track;
+  }
+  final cover = normalizeRemoteCover(headerCover);
+  return cover == null ? track : track.withCover(cover);
 }
 
 final _albumDataProvider =
@@ -200,9 +237,9 @@ class AlbumScreen extends ConsumerWidget {
   Future<void> _downloadAll(
     BuildContext context,
     WidgetRef ref,
-    List<Track> tracks,
-    String playlistTitle,
+    AlbumData data,
   ) async {
+    final tracks = data.tracks;
     if (tracks.isEmpty) return;
     final sources = ref
             .read(extensionsProvider)
@@ -218,10 +255,11 @@ class AlbumScreen extends ConsumerWidget {
     );
     if (!context.mounted || choice == null) return;
     final queue = ref.read(downloadQueueProvider.notifier);
-    for (final t in tracks) {
+    for (final track in tracks) {
       unawaited(
-        queue.enqueue(t, service: choice.sourceId, quality: choice.quality,
-          playlistName: args.resourceType == 'playlist' ? playlistTitle : null),
+        queue.enqueue(albumDownloadTrack(track, args.resourceType, data.coverUrl),
+          service: choice.sourceId, quality: choice.quality,
+          playlistName: args.resourceType == 'playlist' ? data.name : null),
       );
     }
     if (context.mounted) {
@@ -338,7 +376,7 @@ class AlbumScreen extends ConsumerWidget {
                   child: SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed: () => _downloadAll(context, ref, data.tracks, data.name),
+                      onPressed: () => _downloadAll(context, ref, data),
                       icon: const Icon(Icons.download_outlined),
                       label: Text(t.downloadAll),
                     ),

@@ -1,7 +1,9 @@
 package xyz.losslessmusic.app
 
 import android.content.Context
+import android.util.Log
 import com.antonkarpenko.ffmpegkit.FFmpegKit
+import com.antonkarpenko.ffmpegkit.FFprobeKit
 import com.antonkarpenko.ffmpegkit.ReturnCode
 import org.json.JSONObject
 import xyz.losslessmusic.app.engine.Engines
@@ -21,6 +23,18 @@ import java.util.Base64
  * formats.
  */
 object NonFlacMetadataEmbedder {
+    private const val TAG = "NonFlacMetadataEmbedder"
+
+    internal fun withResultCover(requestJson: String, result: JSONObject): String {
+        val request = JSONObject(requestJson)
+        val cover = result.optString("cover_url", "").trim()
+        if ((request.isNull("cover_url") || request.optString("cover_url").isBlank()) &&
+            !result.isNull("cover_url") && cover.isNotEmpty()) {
+            request.put("cover_url", cover)
+            return request.toString()
+        }
+        return requestJson
+    }
 
     fun isEmbeddable(filePath: String): Boolean {
         val ext = extOf(filePath)
@@ -45,7 +59,7 @@ object NonFlacMetadataEmbedder {
         var coverPath: String? = null
         if (request.optBoolean("embed_max_quality_cover", true)) {
             val coverUrl = request.optString("cover_url", "")
-            if (coverUrl.isNotEmpty()) coverPath = downloadCoverToTemp(context, coverUrl)
+            if (coverUrl.isNotEmpty()) coverPath = downloadCoverToTemp(context.cacheDir, coverUrl)
         }
 
         try {
@@ -61,7 +75,7 @@ object NonFlacMetadataEmbedder {
                 Engines.current.editFileMetadata(filePath, vorbisArtistFields(request).toString())
             }
         } finally {
-            coverPath?.let { try { File(it).delete() } catch (_: Exception) {} }
+            deleteTempCover(coverPath)
         }
     }
 
@@ -127,19 +141,38 @@ object NonFlacMetadataEmbedder {
         }
     }
 
-    private fun downloadCoverToTemp(context: Context, url: String): String? {
+    internal fun downloadCoverToTemp(directory: File, url: String): String? {
+        var file: File? = null
+        var connection: HttpURLConnection? = null
         return try {
-            val connection = URL(url).openConnection() as HttpURLConnection
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 10_000
-            connection.inputStream.use { input ->
+            val http = URL(url).openConnection() as HttpURLConnection
+            connection = http
+            http.connectTimeout = 10_000
+            http.readTimeout = 10_000
+            http.inputStream.use { input ->
                 val ext = if (url.lowercase().contains(".png")) "png" else "jpg"
-                val file = File.createTempFile("cover_", ".$ext", context.cacheDir)
-                file.outputStream().use { output -> input.copyTo(output) }
-                file.absolutePath
+                val temp = File.createTempFile("cover_", ".$ext", directory)
+                file = temp
+                val size = temp.outputStream().use { output -> input.copyTo(output) }
+                check(size > 0) { "Empty cover response" }
+                temp.absolutePath
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "Cover download failed", e)
+            deleteTempCover(file?.absolutePath)
             null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    internal fun deleteTempCover(path: String?) {
+        if (path == null) return
+        try {
+            val file = File(path)
+            if (file.exists() && !file.delete()) Log.w(TAG, "Temporary cover cleanup failed")
+        } catch (e: Exception) {
+            Log.w(TAG, "Temporary cover cleanup failed", e)
         }
     }
 
@@ -153,7 +186,11 @@ object NonFlacMetadataEmbedder {
     private fun coverPictureBlockBase64(coverPath: String): String? {
         return try {
             val bytes = File(coverPath).readBytes()
-            val mime = if (coverPath.lowercase().endsWith(".png")) "image/png" else "image/jpeg"
+            check(bytes.isNotEmpty()) { "Empty cover image" }
+            val png = bytes.size >= 4 && bytes[0] == 0x89.toByte() &&
+                bytes[1] == 'P'.code.toByte() && bytes[2] == 'N'.code.toByte() &&
+                bytes[3] == 'G'.code.toByte()
+            val mime = if (png) "image/png" else "image/jpeg"
             val mimeBytes = mime.toByteArray(Charsets.UTF_8)
             val block = java.io.ByteArrayOutputStream()
             fun writeU32(v: Int) {
@@ -166,7 +203,8 @@ object NonFlacMetadataEmbedder {
             writeU32(0); writeU32(0); writeU32(0); writeU32(0) // width, height, depth, colors
             writeU32(bytes.size); block.write(bytes)
             Base64.getEncoder().encodeToString(block.toByteArray())
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not build cover picture block", e)
             null
         }
     }
@@ -212,61 +250,67 @@ object NonFlacMetadataEmbedder {
     }
 
     private fun embedOpus(opusPath: String, metadata: Map<String, String>, coverPath: String?) {
+        val picture = coverPath?.let(::coverPictureBlockBase64) ?: existingOpusPicture(opusPath)
         val tempOutput = File.createTempFile("temp_embed_", ".opus", File(opusPath).absoluteFile.parentFile).absolutePath
+        runAndReplace(opusMetadataArgs(opusPath, tempOutput, metadata, picture), tempOutput, opusPath)
+    }
+
+    // FFmpeg exposes the Vorbis picture comment as a video stream. The Opus
+    // muxer accepts the comment but rejects a mapped video stream.
+    private fun existingOpusPicture(path: String): String? {
+        val info = FFprobeKit.getMediaInformation(path).mediaInformation
+            ?: throw IOException("Could not probe Opus cover")
+        if (info.streams.none { it.type == "video" }) return null
+        val cover = File.createTempFile("cover_", ".img", File(path).absoluteFile.parentFile)
+        try {
+            val args = arrayOf("-v", "error", "-y", "-i", path, "-map", "0:v:0",
+                "-c:v", "copy", "-frames:v", "1", "-f", "image2", "-update", "1", cover.path)
+            check(ReturnCode.isSuccess(FFmpegKit.executeWithArguments(args).returnCode)) {
+                "Could not extract existing Opus cover"
+            }
+            return coverPictureBlockBase64(cover.path)
+                ?: throw IOException("Could not preserve existing Opus cover")
+        } finally {
+            deleteTempCover(cover.path)
+        }
+    }
+
+    internal fun opusMetadataArgs(path: String, output: String, metadata: Map<String, String>,
+                                  picture: String?): List<String> {
         val args = mutableListOf(
-            "-v", "error", "-hide_banner",
-            "-i", opusPath,
-            "-map", "0:a",
-            "-map_metadata", "-1",
-            "-map_metadata:s:a", "-1",
-            "-c:a", "copy",
+            "-v", "error", "-hide_banner", "-i", path, "-map", "0:a",
+            "-map_metadata", "-1", "-map_metadata:s:a", "-1", "-c:a", "copy",
         )
         appendMetadataArgs(args, metadata)
-        if (coverPath != null) {
-            coverPictureBlockBase64(coverPath)?.let {
-                args.add("-metadata"); args.add("METADATA_BLOCK_PICTURE=$it")
-            }
-        }
-        args.add(tempOutput); args.add("-y")
-        runAndReplace(args, tempOutput, opusPath)
+        if (picture != null) appendMetadataArgs(args, mapOf("METADATA_BLOCK_PICTURE" to picture))
+        args.add(output); args.add("-y")
+        return args
     }
 
     private fun embedM4a(m4aPath: String, metadata: Map<String, String>, coverPath: String?) {
         val tempOutput = File.createTempFile("temp_embed_", ".m4a", File(m4aPath).absoluteFile.parentFile).absolutePath
-        val hasCover = coverPath != null
-        val args = mutableListOf("-v", "error", "-hide_banner", "-i", m4aPath)
-        if (hasCover) { args.add("-i"); args.add(coverPath!!) }
-        args.add("-map"); args.add("0:a"); args.add("-c:a"); args.add("copy")
-        args.add("-map_metadata"); args.add("-1")
-        if (hasCover) {
-            args.add("-map"); args.add("1:v")
-            args.add("-c:v"); args.add("copy")
-            args.add("-disposition:v:0"); args.add("attached_pic")
-            args.add("-metadata:s:v"); args.add("title=Album cover")
-            args.add("-metadata:s:v"); args.add("comment=Cover (front)")
-            args.add("-f"); args.add("mp4")
-        }
-        appendMetadataArgs(args, convertToM4aTags(metadata))
-        args.add(tempOutput); args.add("-y")
-        runAndReplace(args, tempOutput, m4aPath)
+        runAndReplace(attachedPictureMetadataArgs(m4aPath, tempOutput, metadata, coverPath, true), tempOutput, m4aPath)
     }
 
     private fun embedMp3(mp3Path: String, metadata: Map<String, String>, coverPath: String?) {
         val tempOutput = File.createTempFile("temp_embed_", ".mp3", File(mp3Path).absoluteFile.parentFile).absolutePath
-        val hasCover = coverPath != null
-        val args = mutableListOf("-v", "error", "-hide_banner", "-i", mp3Path)
-        if (hasCover) { args.add("-i"); args.add(coverPath!!) }
-        args.add("-map"); args.add("0:a"); args.add("-map_metadata"); args.add("-1")
-        if (hasCover) {
-            args.add("-map"); args.add("1:0")
-            args.add("-c:v:0"); args.add("copy")
-            args.add("-metadata:s:v"); args.add("title=Album cover")
-            args.add("-metadata:s:v"); args.add("comment=Cover (front)")
+        runAndReplace(attachedPictureMetadataArgs(mp3Path, tempOutput, metadata, coverPath, false), tempOutput, mp3Path)
+    }
+
+    internal fun attachedPictureMetadataArgs(path: String, output: String, metadata: Map<String, String>,
+                                             coverPath: String?, m4a: Boolean): List<String> {
+        val args = mutableListOf("-v", "error", "-hide_banner", "-i", path)
+        if (coverPath != null) args.addAll(listOf("-i", coverPath))
+        args.addAll(listOf("-map", "0:a", "-map", if (coverPath == null) "0:v?" else "1:v",
+            "-c:a", "copy", "-c:v", "copy", "-disposition:v", "attached_pic", "-map_metadata", "-1"))
+        if (coverPath != null) {
+            args.addAll(listOf("-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)"))
         }
-        args.add("-c:a"); args.add("copy")
-        appendMetadataArgs(args, convertToId3Tags(metadata))
-        args.add("-id3v2_version"); args.add("3"); args.add(tempOutput); args.add("-y")
-        runAndReplace(args, tempOutput, mp3Path)
+        // The ipod muxer on FFmpeg 8+ drops attached artwork.
+        if (m4a) args.addAll(listOf("-f", "mp4")) else args.addAll(listOf("-id3v2_version", "3"))
+        appendMetadataArgs(args, if (m4a) convertToM4aTags(metadata) else convertToId3Tags(metadata))
+        args.add(output); args.add("-y")
+        return args
     }
 
     private fun convertToM4aTags(metadata: Map<String, String>): Map<String, String> {

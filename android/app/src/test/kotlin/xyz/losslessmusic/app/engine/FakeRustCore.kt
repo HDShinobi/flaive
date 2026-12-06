@@ -63,7 +63,10 @@ class FakeRustCore : RustCore {
         allowed = directories
         rec("setAllowed")
     }
+    var beforeGrant: (List<String>) -> Unit = {}
+
     override fun grantDownloadDirectories(directories: List<String>): AutoCloseable {
+        beforeGrant(directories)
         synchronized(calls) { openLeases++; leasesOpened++; calls += "grant:${directories.first()}" }
         return AutoCloseable { synchronized(calls) { openLeases--; calls += "release" } }
     }

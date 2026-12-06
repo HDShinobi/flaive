@@ -42,7 +42,7 @@ object Mp4FlacUnwrapper {
      * input whenever nothing can be improved — a normal AAC/ALAC download is a
      * perfectly good file, and a half-processed one would be worse than none.
      */
-    fun finalize(resultJson: String, requestJson: String): String {
+    fun finalize(resultJson: String, requestJson: String, cacheDir: File): String {
         val result = try {
             JSONObject(resultJson)
         } catch (e: Exception) {
@@ -52,13 +52,13 @@ object Mp4FlacUnwrapper {
         if (path.isEmpty() || !looksLikeMp4Container(path)) return path
         if (!File(path).exists()) return path
 
-        val decrypted = decrypt(path, result, requestJson)
+        val decrypted = decrypt(path, result, requestJson, cacheDir)
         if (decrypted != null) return decrypted
-        return unwrapPlainFlac(path, requestJson)
+        return unwrapPlainFlac(path, requestJson, cacheDir)
     }
 
     /** Decrypts an MP4 whose key the extension supplied. Null when there is none. */
-    private fun decrypt(path: String, result: JSONObject, requestJson: String): String? {
+    private fun decrypt(path: String, result: JSONObject, requestJson: String, cacheDir: File): String? {
         val info = result.optJSONObject("decryption")
         val key = (info?.optString("key") ?: result.optString("decryption_key", "")).trim()
         if (key.isEmpty()) return null
@@ -96,7 +96,7 @@ object Mp4FlacUnwrapper {
             android.util.Log.w(TAG, "could not remove encrypted $path")
         }
         android.util.Log.i(TAG, "decrypted download to ${out.absolutePath}")
-        if (ext == ".flac") tagFlacWithRepair(out, requestJson)
+        if (ext == ".flac") tagFlacWithRepair(out, requestJson, cacheDir)
         return out.absolutePath
     }
 
@@ -105,7 +105,7 @@ object Mp4FlacUnwrapper {
      * Probes first, because re-encoding would otherwise happily turn an AAC
      * stream into FLAC and pass off lossy audio as lossless.
      */
-    private fun unwrapPlainFlac(path: String, requestJson: String): String {
+    private fun unwrapPlainFlac(path: String, requestJson: String, cacheDir: File): String {
         if (audioCodecOf(path) != "flac") return path
 
         val out = File(path.substringBeforeLast('.') + ".flac")
@@ -124,7 +124,7 @@ object Mp4FlacUnwrapper {
             android.util.Log.w(TAG, "could not remove $path after unwrapping")
         }
         android.util.Log.i(TAG, "unwrapped FLAC from MP4 container: ${out.absolutePath}")
-        tagFlacWithRepair(out, requestJson)
+        tagFlacWithRepair(out, requestJson, cacheDir)
         return out.absolutePath
     }
 
@@ -158,9 +158,10 @@ object Mp4FlacUnwrapper {
      * re-encode once to rebuild it — the same validate-then-repair order
      * SpotiFLAC's module uses.
      */
-    private fun tagFlacWithRepair(file: File, requestJson: String) {
-        if (tagFlac(file.absolutePath, requestJson)) return
-        if (repair(file)) tagFlac(file.absolutePath, requestJson)
+    private fun tagFlacWithRepair(file: File, requestJson: String, cacheDir: File) {
+        val downloadCover: (String) -> String? = { NonFlacMetadataEmbedder.downloadCoverToTemp(cacheDir, it) }
+        if (tagFlac(file.absolutePath, requestJson, downloadCover)) return
+        if (repair(file)) tagFlac(file.absolutePath, requestJson, downloadCover)
     }
 
     private fun repair(file: File): Boolean {
@@ -186,7 +187,11 @@ object Mp4FlacUnwrapper {
     }
 
     /** Best effort: an untagged lossless file still beats a mislabelled one. */
-    private fun tagFlac(flacPath: String, requestJson: String): Boolean {
+    internal fun tagFlac(flacPath: String, requestJson: String, downloadCover: (String) -> String?,
+                         edit: (String, String) -> String = { path, metadata ->
+                             Engines.current.editFileMetadata(path, metadata)
+                         }): Boolean {
+        var coverPath: String? = null
         try {
             val req = JSONObject(requestJson)
             if (!req.optBoolean("embed_metadata", true)) return true
@@ -206,10 +211,16 @@ object Mp4FlacUnwrapper {
             val track = req.optInt("track_number", 0)
             if (track > 0) md.put("trackNumber", track.toString())
             if (md.length() == 0) return true
+            val coverUrl = req.optString("cover_url", "").trim()
+            if (req.optBoolean("embed_max_quality_cover", true) && coverUrl.isNotEmpty()) {
+                coverPath = downloadCover(coverUrl)
+                if (coverPath != null) md.put("cover_path", coverPath)
+                else android.util.Log.w(TAG, "cover download failed for unwrapped FLAC")
+            }
 
-            val res = JSONObject(Engines.current.editFileMetadata(flacPath, md.toString()))
+            val res = JSONObject(edit(flacPath, md.toString()))
             val err = res.optString("error", "")
-            if (err.isNotEmpty()) {
+            if (!res.optBoolean("success", true) || err.isNotEmpty()) {
                 android.util.Log.w(TAG, "tagging FLAC failed: $err")
                 return false
             }
@@ -217,6 +228,8 @@ object Mp4FlacUnwrapper {
         } catch (e: Exception) {
             android.util.Log.w(TAG, "tagging FLAC failed: ${e.message}")
             return false
+        } finally {
+            NonFlacMetadataEmbedder.deleteTempCover(coverPath)
         }
     }
 }

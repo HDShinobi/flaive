@@ -415,6 +415,7 @@ class DownloadForegroundService : Service() {
         val filePath = outputPostProcessor.run(result) {
             val finalizedPath = finalizeDownloaded(result, request.requestJson)
             val payload = JSONObject(request.requestJson)
+            var replacementResult: JSONObject? = null
             val guarded = if (payload.optBoolean("redownload_fake_hires", false)) {
                 try {
                     val quality = JSONObject(Engines.current.getAudioQuality(finalizedPath))
@@ -434,6 +435,7 @@ class DownloadForegroundService : Service() {
                                         "Replacement points inside Hi-Res backups"
                                     }
                                     replacement.put("file_path", finalizeDownloaded(replacement, json))
+                                    replacementResult = replacement
                                 }
                                 replacement
                             },
@@ -445,7 +447,9 @@ class DownloadForegroundService : Service() {
                 }
             } else FakeHiResGuard.Result(finalizedPath, false)
             replacedFakeHiRes = guarded.replaced
-            val convertedPath = AutoConvert.run(applicationContext, guarded.path, request.requestJson,
+            val finalResult = if (guarded.replaced) replacementResult ?: result else result
+            val conversionRequest = NonFlacMetadataEmbedder.withResultCover(request.requestJson, finalResult)
+            val convertedPath = AutoConvert.run(applicationContext, guarded.path, conversionRequest,
                 probe = { Engines.current.getAudioQuality(it) },
                 ffmpeg = { args ->
                     com.zarz.mornye.NativeDownloadFinalizer.runFFmpegArguments(args.toTypedArray(),
@@ -476,8 +480,9 @@ class DownloadForegroundService : Service() {
     // Both attempts must decrypt/unwrap Amazon output before sidecars and tags.
     private fun finalizeDownloaded(result: JSONObject, requestJson: String): String {
         if (result.optBoolean("already_exists", false)) return result.optString("file_path", "")
+        val taggingRequest = NonFlacMetadataEmbedder.withResultCover(requestJson, result)
         val finalizedPath = try {
-            Mp4FlacUnwrapper.finalize(result.toString(), requestJson)
+            Mp4FlacUnwrapper.finalize(result.toString(), taggingRequest, cacheDir)
         } catch (e: Exception) {
             android.util.Log.w("DownloadForegroundService", "MP4 finalize failed: ${e.message}")
             result.optString("file_path", "")
@@ -485,7 +490,7 @@ class DownloadForegroundService : Service() {
         LrcSidecarWriter.maybeWrite(finalizedPath, requestJson)
         if (finalizedPath.isNotEmpty() && NonFlacMetadataEmbedder.isEmbeddable(finalizedPath)) {
             try {
-                NonFlacMetadataEmbedder.embed(applicationContext, finalizedPath, requestJson)
+                NonFlacMetadataEmbedder.embed(applicationContext, finalizedPath, taggingRequest)
             } catch (e: Exception) {
                 android.util.Log.w("DownloadForegroundService", "Non-FLAC metadata embed failed: ${e.message}")
             }

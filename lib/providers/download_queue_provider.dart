@@ -15,12 +15,14 @@ import '../models/track.dart';
 import '../services/app_log.dart';
 import '../services/backend_bridge.dart';
 import '../services/container_remux_service.dart';
+import '../services/download_cover_resolver.dart';
 import '../services/download_templates.dart';
 import '../services/download_paths.dart';
 import '../services/ffmpeg_metadata_service.dart';
 import '../services/native_download_worker.dart';
 import '../services/history_database.dart';
 import '../util/queue_view.dart';
+import '../utils/cover_reference.dart';
 import '../utils/extension_auth_launcher.dart';
 import '../widgets/track_tile.dart'; // TrackDownloadState
 import 'download_dir_provider.dart';
@@ -194,6 +196,7 @@ final canDownloadAnywayProvider = FutureProvider.autoDispose.family<bool, String
 });
 
 class DownloadQueueController extends Notifier<List<DownloadEntry>> {
+  final _coverResolver = DownloadCoverResolver();
   final Map<String, Sample> _samples = {};
   final Map<String, Set<String>> _loggedLifecycleEvents = {};
 
@@ -302,7 +305,10 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
   Future<void> _processQueue() async {
     if (!ref.mounted || _isProcessing || _manualPaused) return;
     final queued = state.where((e) => e.status == 'queued').toList();
-    if (queued.isEmpty) return;
+    if (queued.isEmpty) {
+      _coverResolver.clear();
+      return;
+    }
 
     _isProcessing = true;
     _nativeRunStopped = false;
@@ -342,6 +348,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       }
     } finally {
       _isProcessing = false;
+      if (!continueProcessing) _coverResolver.clear();
       if (ref.mounted && continueProcessing) unawaited(_processQueue());
     }
   }
@@ -423,9 +430,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
   /// Folders are the app's concern, not the engine's: the engine treats the
   /// filename template as a single basename and flattens any `/` in it (see
   /// [buildRelativeFolder]), so we resolve the directory here and hand it a flat
-  /// template. Pure by design — the engine `MkdirAll`s whatever `outputDir` it
-  /// receives, so creating it here would only add filesystem I/O to the enqueue
-  /// path.
+  /// template. The native engine adapter creates it at the download write
+  /// boundary, after the duplicate precheck.
   ({String dir, String template}) _resolveOutputTarget(
     String baseDir,
     Track track, {
@@ -460,6 +466,12 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         e.id.toLowerCase() == id &&
         e.requiresContainerConversion);
   }
+
+  Future<String?> _prepareDownloadCover(Track track) =>
+      _coverResolver.resolve(
+        track,
+        ref.read(backendBridgeProvider).getProviderMetadata,
+      );
 
   Future<Map<String, dynamic>?> _buildRequestJson(DownloadEntry entry) async {
     final dir = await ref.read(downloadDirProvider.future);
@@ -496,6 +508,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
 
     final target = _resolveOutputTarget(dir, entry.track, quality: entry.quality, playlistName: entry.playlistName);
 
+    final coverUrl = await _prepareDownloadCover(entry.track);
+    if (!ref.mounted) return null;
     final req = DownloadRequest(
       trackName: entry.track.name,
       artistName: entry.track.artists,
@@ -508,7 +522,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       spotifyId: spotifyId,
       qobuzId: qobuzId,
       tidalId: tidalId,
-      coverUrl: entry.track.coverUrl,
+      coverUrl: coverUrl,
       durationMs: entry.track.durationMs,
       trackNumber: entry.track.trackNumber,
       discNumber: entry.track.discNumber,
@@ -559,6 +573,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     final requests = <Map<String, dynamic>>[];
     final byItemId = {for (final e in queued) e.itemId: e};
     var skippedDuplicate = false;
+    // Resolve missing covers in parallel so a batch waits one lookup, not N.
+    await Future.wait(queued.map((e) => _prepareDownloadCover(e.track)));
     for (final entry in queued) {
       final json = await _buildRequestJson(entry);
       if (json == null || json['track_name'] == null || json['output_dir'] == null) {
@@ -780,6 +796,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       final embedCover = ref.read(embedCoverProvider);
       final embedLyrics = ref.read(embedLyricsProvider);
 
+      final coverUrl = await _prepareDownloadCover(next.track);
+      if (!ref.mounted || !state.any((e) => e.itemId == next.itemId)) return;
       final req = DownloadRequest(
         trackName: next.track.name,
         artistName: next.track.artists,
@@ -792,7 +810,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         spotifyId: spotifyId,
         qobuzId: qobuzId,
         tidalId: tidalId,
-        coverUrl: next.track.coverUrl,
+        coverUrl: coverUrl,
         durationMs: next.track.durationMs,
         trackNumber: next.track.trackNumber,
         discNumber: next.track.discNumber,
@@ -852,15 +870,24 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         // Some sources (Amazon's FLAC tier) deliver a FLAC stream wrapped in
         // MP4. Unwrap it before tagging so it gets the FLAC path, not the lossy
         // one, and so the library reports it as lossless.
-        await _unwrapMp4Flac(bridge: bridge, res: res, track: next.track);
-        // FLAC is tagged natively in the Go backend. Non-FLAC downloads
+        final finalCover = embedCover
+            ? coverUrl ?? normalizeRemoteCover(res['cover_url'])
+            : null;
+        await _unwrapMp4Flac(
+          bridge: bridge,
+          res: res,
+          track: next.track,
+          coverUrl: finalCover,
+          embedMetadata: embedMetadata,
+        );
+        // Direct FLAC is tagged in the engine. Non-FLAC downloads
         // (Opus/M4A/MP3) are tagged here via FFmpeg.
         await _embedNonFlacMetadata(
           bridge: bridge,
           res: res,
           track: next.track,
           embedMetadata: embedMetadata,
-          embedCover: embedCover,
+          coverUrl: finalCover,
           embedLyrics: embedLyrics,
         );
         if (ref.read(writeLrcSidecarProvider)) {
@@ -903,6 +930,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     required BackendBridge bridge,
     required Map<String, dynamic> res,
     required Track track,
+    required String? coverUrl,
+    required bool embedMetadata,
   }) async {
     final flacPath = await ContainerRemuxService.finalizeDownload(res);
     if (flacPath == null) return; // nothing to decrypt/unwrap
@@ -911,9 +940,14 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     debugPrint('[DownloadQueue] finalized MP4 download to: $flacPath');
 
     if (!flacPath.toLowerCase().endsWith('.flac')) return;
-    if (!ref.read(embedMetadataProvider)) return;
+    if (!embedMetadata) return;
+    String? coverPath;
     try {
-      await bridge.editFileMetadata(flacPath, {
+      if (coverUrl != null) {
+        coverPath = await _downloadCoverToTemp(coverUrl);
+      }
+      final result = await bridge.editFileMetadata(flacPath, {
+        'cover_path': ?coverPath,
         'title': track.name,
         'artist': track.artists,
         if (track.albumName != null) 'album': track.albumName!,
@@ -923,10 +957,15 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         if (track.releaseDate != null) 'year': _yearOf(track.releaseDate),
         if (track.isrc != null) 'isrc': track.isrc!,
       });
+      if (result['success'] == false || result['error'] != null) {
+        debugPrint('[DownloadQueue] tagging finalized FLAC failed: ${result['error']}');
+      }
     } catch (e) {
       // Tagging is a bonus; an untagged lossless file still beats ciphertext
       // labelled as hi-res, so never fail the download over it.
       debugPrint('[DownloadQueue] tagging finalized FLAC failed: $e');
+    } finally {
+      await _deleteTempCover(coverPath);
     }
   }
 
@@ -937,7 +976,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     required Map<String, dynamic> res,
     required Track track,
     required bool embedMetadata,
-    required bool embedCover,
+    required String? coverUrl,
     required bool embedLyrics,
   }) async {
     if (!embedMetadata) return;
@@ -985,10 +1024,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       }
     }
 
-    String? coverPath;
-    if (embedCover && (track.coverUrl ?? '').isNotEmpty) {
-      coverPath = await _downloadCoverToTemp(track.coverUrl!);
-    }
+    final coverPath = coverUrl == null ? null : await _downloadCoverToTemp(coverUrl);
 
     try {
       await FfmpegMetadataService.embed(
@@ -996,14 +1032,10 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         metadata: metadata,
         coverPath: coverPath,
       );
-    } catch (_) {
-      // Embedding failure is non-fatal — the file is still downloaded.
+    } catch (e) {
+      debugPrint('[DownloadQueue] non-FLAC metadata embedding failed: $e');
     } finally {
-      if (coverPath != null) {
-        try {
-          await File(coverPath).delete();
-        } catch (_) {}
-      }
+      await _deleteTempCover(coverPath);
     }
   }
 
@@ -1046,17 +1078,32 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
 
   /// Downloads a cover image to a temp file. Returns the path, or null on error.
   Future<String?> _downloadCoverToTemp(String url) async {
+    String? path;
     try {
-      final resp = await http.get(Uri.parse(url));
-      if (resp.statusCode != 200 || resp.bodyBytes.isEmpty) return null;
+      final resp = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 10));
+      if (resp.statusCode != 200 || resp.bodyBytes.isEmpty) {
+        debugPrint('[DownloadQueue] Cover download failed: HTTP ${resp.statusCode} or empty body');
+        return null;
+      }
       final dir = await getTemporaryDirectory();
       final ext = url.toLowerCase().contains('.png') ? '.png' : '.jpg';
-      final path =
+      path =
           '${dir.path}${Platform.pathSeparator}cover_${DateTime.now().microsecondsSinceEpoch}$ext';
       await File(path).writeAsBytes(resp.bodyBytes);
       return path;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[DownloadQueue] Cover download failed: $e');
+      await _deleteTempCover(path);
       return null;
+    }
+  }
+
+  Future<void> _deleteTempCover(String? path) async {
+    if (path == null) return;
+    try {
+      await File(path).delete();
+    } catch (e) {
+      debugPrint('[DownloadQueue] Temporary cover cleanup failed: $e');
     }
   }
 

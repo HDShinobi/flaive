@@ -1,3 +1,5 @@
+import '../utils/cover_reference.dart';
+
 /// A search-result / downloadable track.
 ///
 /// Fields mirror SpotiFLAC-Mobile's richer Track model (adopted for the fork)
@@ -63,6 +65,37 @@ class Track {
     this.playlistPosition,
   });
 
+  Track withCover(String coverUrl) => Track(
+    id: id,
+    name: name,
+    artists: artists,
+    albumName: albumName,
+    albumArtist: albumArtist,
+    coverUrl: coverUrl,
+    isrc: isrc,
+    durationMs: durationMs,
+    previewUrl: previewUrl,
+    source: source,
+    trackNumber: trackNumber,
+    discNumber: discNumber,
+    totalTracks: totalTracks,
+    totalDiscs: totalDiscs,
+    releaseDate: releaseDate,
+    composer: composer,
+    audioQuality: audioQuality,
+    audioModes: audioModes,
+    artistId: artistId,
+    albumId: albumId,
+    genre: genre,
+    label: label,
+    copyright: copyright,
+    explicit: explicit,
+    upc: upc,
+    albumType: albumType,
+    deezerId: deezerId,
+    playlistPosition: playlistPosition,
+  );
+
   bool get isSingle {
     final type = albumType?.trim().toLowerCase() ?? '';
     if (type == 'single' || type == 'ep') return true;
@@ -86,7 +119,9 @@ class Track {
           (j['artists'] ?? j['artist'] ?? j['artist_name'] ?? '').toString(),
       albumName: (j['album_name'] ?? j['album'])?.toString(),
       albumArtist: j['album_artist']?.toString(),
-      coverUrl: (j['cover_url'] ?? j['images'] ?? j['cover'])?.toString(),
+      coverUrl: normalizeCoverReference(j['cover_url']) ??
+          normalizeCoverReference(j['images']) ??
+          normalizeCoverReference(j['cover']),
       isrc: j['isrc']?.toString(),
       durationMs: durMs,
       previewUrl: () {

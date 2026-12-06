@@ -31,6 +31,15 @@ void main() {
   });
 
   group('buildConvertArgs', () {
+    for (final format in ['flac', 'mp3', 'aac']) {
+      test('$format carries attached artwork', () {
+        expect(buildConvertArgs(input: 'in', output: 'out', format: format,
+          bitrate: '320k'), containsAllInOrder([
+          '-map', '0:v?', '-c:v', 'copy', '-disposition:v', 'attached_pic',
+        ]));
+      });
+    }
+
     test('lossy targets carry the bitrate flag', () {
       final mp3 = buildConvertArgs(
           input: '/in.flac', output: '/out.mp3', format: 'mp3', bitrate: '320k');
@@ -42,6 +51,7 @@ void main() {
       final opus = buildConvertArgs(
           input: '/in.flac', output: '/out.opus', format: 'opus', bitrate: '256k');
       expect(opus, contains('libopus'));
+      expect(opus, isNot(contains('0:v?')));
       expect(opus, containsAllInOrder(['-b:a', '256k']));
 
       final aac = buildConvertArgs(
@@ -62,7 +72,7 @@ void main() {
       expect(wav, isNot(contains('-b:a')));
     });
 
-    test('always overwrites output (-y) and maps only audio', () {
+    test('always overwrites output (-y) and copies metadata', () {
       final args = buildConvertArgs(
           input: '/in.flac', output: '/out.mp3', format: 'mp3', bitrate: '320k');
       expect(args, contains('-y'));

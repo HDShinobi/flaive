@@ -66,6 +66,11 @@ List<String> buildConvertArgs({
     '-i', input,
     ...codec,
     '-map', '0:a',
+    if (const {'flac', 'mp3', 'aac'}.contains(f)) ...[
+      '-map', '0:v?',
+      '-c:v', 'copy',
+      '-disposition:v', 'attached_pic',
+    ],
     '-map_metadata', '0', // carry text tags over to the converted file
     output,
     '-y',

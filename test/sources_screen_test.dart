@@ -230,7 +230,7 @@ void main() {
       await pumpSourcesScreen(
         tester,
         [_fakeExt(id: 'qobuz', displayName: 'Qobuz')],
-        catalogExts: [_fakeStore('qobuz', '2.0.0', minApp: '5.3.2')],
+        catalogExts: [_fakeStore('qobuz', '2.0.0', minApp: '5.5.2')],
       );
 
       expect(find.text('Qobuz'), findsOneWidget);

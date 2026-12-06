@@ -60,13 +60,13 @@ void main() {
       expect(
         computeExtensionUpdates(
           [_installed('qobuz', '1.0.0')],
-          [_store('qobuz', '1.1.0', minApp: '5.3.2')],
+          [_store('qobuz', '1.1.0', minApp: '5.5.2')],
         ),
         isEmpty,
       );
     });
 
-    for (final minimum in ['5.3.1', '5.3.0', null]) {
+    for (final minimum in ['5.5.1', '5.5.0', null]) {
       test('allows updates with minimum engine $minimum', () {
         final updates = computeExtensionUpdates(
           [_installed('qobuz', '1.0.0')],

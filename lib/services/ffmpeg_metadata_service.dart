@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ffmpeg_kit_flutter_new_full/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_full/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_full/return_code.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -46,9 +47,9 @@ class FfmpegMetadataService {
       case 'ogg':
         return _embedOpus(filePath, metadata, coverPath);
       case 'm4a':
-        return _embedM4a(filePath, metadata, coverPath);
+        return _embedWithPictureStream(filePath, metadata, coverPath, m4a: true);
       case 'mp3':
-        return _embedMp3(filePath, metadata, coverPath);
+        return _embedWithPictureStream(filePath, metadata, coverPath, m4a: false);
       default:
         return false;
     }
@@ -61,6 +62,8 @@ class FfmpegMetadataService {
     Map<String, String> metadata,
     String? coverPath,
   ) async {
+    final replacement = coverPath == null ? null : await _coverPictureBase64(coverPath);
+    final picture = replacement ?? await _existingOpusPicture(opusPath);
     final tempOutput = await _nextTempPath('.opus');
     final args = <String>[
       '-v', 'error', '-hide_banner',
@@ -72,70 +75,67 @@ class FfmpegMetadataService {
     ];
     appendVorbisMetadataArgs(args, metadata);
 
-    if (coverPath != null && await File(coverPath).exists()) {
-      final block = await _coverPictureBase64(coverPath);
-      if (block != null) {
-        args
-          ..add('-metadata')
-          ..add('METADATA_BLOCK_PICTURE=$block');
-      }
+    if (picture != null) {
+      args..add('-metadata')..add('METADATA_BLOCK_PICTURE=$picture');
     }
     args..add(tempOutput)..add('-y');
     return _runAndReplace(args, tempOutput, opusPath, 'Opus');
   }
 
-  static Future<bool> _embedM4a(
-    String m4aPath,
-    Map<String, String> metadata,
-    String? coverPath,
-  ) async {
-    final tempOutput = await _nextTempPath('.m4a');
-    final hasCover = coverPath != null && await File(coverPath).exists();
-    final args = <String>['-v', 'error', '-hide_banner', '-i', m4aPath];
-    if (hasCover) {
-      args..add('-i')..add(coverPath);
+  // FFmpeg exposes the Vorbis picture comment as a video stream. The Opus
+  // muxer accepts the comment but rejects a mapped video stream.
+  static Future<String?> _existingOpusPicture(String path) async {
+    if (!await opusHasCover(path)) return null;
+    final cover = File(await _nextTempPath('.img'));
+    try {
+      final ok = await execRunner([
+        '-v', 'error', '-y', '-i', path,
+        '-map', '0:v:0', '-c:v', 'copy', '-frames:v', '1',
+        '-f', 'image2', '-update', '1', cover.path,
+      ]);
+      if (!ok) throw StateError('Could not extract existing Opus cover');
+      final picture = await _coverPictureBase64(cover.path);
+      if (picture == null) throw StateError('Could not preserve existing Opus cover');
+      return picture;
+    } finally {
+      if (await cover.exists()) await cover.delete();
     }
-    // No cover replacement: keep all streams so existing art survives.
-    args..add('-map')..add('0:a')..add('-c:a')..add('copy');
-    args..add('-map_metadata')..add('-1');
-    if (hasCover) {
-      args
-        ..add('-map')..add('1:v')
-        ..add('-c:v')..add('copy')
-        ..add('-disposition:v:0')..add('attached_pic')
-        ..add('-metadata:s:v')..add('title=Album cover')
-        ..add('-metadata:s:v')..add('comment=Cover (front)')
-        // Force mp4 muxer: the default ipod muxer won't tag mjpeg on FFmpeg 8+.
-        ..add('-f')..add('mp4');
-    }
-    appendMappedMetadataArgs(args, convertToM4aTags(metadata));
-    args..add(tempOutput)..add('-y');
-    return _runAndReplace(args, tempOutput, m4aPath, 'M4A');
   }
 
-  static Future<bool> _embedMp3(
-    String mp3Path,
+  @visibleForTesting
+  static Future<bool> Function(String path) opusHasCover = (path) async {
+    final session = await FFprobeKit.getMediaInformation(path);
+    final info = session.getMediaInformation();
+    if (info == null) throw StateError('Could not probe Opus cover');
+    return info.getStreams().any((stream) => stream.getType() == 'video');
+  };
+
+  static Future<bool> _embedWithPictureStream(
+    String path,
     Map<String, String> metadata,
-    String? coverPath,
-  ) async {
-    final tempOutput = await _nextTempPath('.mp3');
+    String? coverPath, {
+    required bool m4a,
+  }) async {
+    final tempOutput = await _nextTempPath(m4a ? '.m4a' : '.mp3');
     final hasCover = coverPath != null && await File(coverPath).exists();
-    final args = <String>['-v', 'error', '-hide_banner', '-i', mp3Path];
-    if (hasCover) {
-      args..add('-i')..add(coverPath);
-    }
-    args..add('-map')..add('0:a')..add('-map_metadata')..add('-1');
-    if (hasCover) {
-      args
-        ..add('-map')..add('1:0')
-        ..add('-c:v:0')..add('copy')
-        ..add('-metadata:s:v')..add('title=Album cover')
-        ..add('-metadata:s:v')..add('comment=Cover (front)');
-    }
-    args..add('-c:a')..add('copy');
-    appendMappedMetadataArgs(args, convertToId3Tags(metadata));
-    args..add('-id3v2_version')..add('3')..add(tempOutput)..add('-y');
-    return _runAndReplace(args, tempOutput, mp3Path, 'MP3');
+    final args = <String>[
+      '-v', 'error', '-hide_banner', '-i', path,
+      if (hasCover) ...['-i', coverPath],
+      '-map', '0:a', '-map', hasCover ? '1:v' : '0:v?',
+      '-c:a', 'copy', '-c:v', 'copy', '-disposition:v', 'attached_pic',
+      '-map_metadata', '-1',
+      if (hasCover) ...[
+        '-metadata:s:v', 'title=Album cover',
+        '-metadata:s:v', 'comment=Cover (front)',
+      ],
+      // The ipod muxer on FFmpeg 8+ drops attached artwork.
+      if (m4a) ...['-f', 'mp4'] else ...['-id3v2_version', '3'],
+    ];
+    appendMappedMetadataArgs(
+      args, m4a ? convertToM4aTags(metadata) : convertToId3Tags(metadata),
+    );
+    args..add(tempOutput)..add('-y');
+    return _runAndReplace(args, tempOutput, path, m4a ? 'M4A' : 'MP3');
   }
 
   // --- FFmpeg execution + safe in-place replace ---
@@ -181,7 +181,9 @@ class FfmpegMetadataService {
     }
     try {
       if (await temp.exists()) await temp.delete();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[FfmpegMetadata] temp $label output cleanup failed: $e');
+    }
     debugPrint('[FfmpegMetadata] $label embed failed');
     return false;
   }
@@ -196,6 +198,7 @@ class FfmpegMetadataService {
   static Future<String?> _coverPictureBase64(String imagePath) async {
     try {
       final bytes = await File(imagePath).readAsBytes();
+      if (bytes.isEmpty) throw StateError('Empty cover image');
       return createMetadataBlockPictureBase64(bytes, _sniffMime(imagePath, bytes));
     } catch (e) {
       debugPrint('[FfmpegMetadata] picture block error: $e');

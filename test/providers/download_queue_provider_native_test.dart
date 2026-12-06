@@ -28,6 +28,19 @@ class _UnusedBridge extends BackendBridge {
   Future<void> allowDownloadDir(String path) async {}
 }
 
+class _CoverBridge extends _UnusedBridge {
+  final calls = <(String, String, String)>[];
+
+  @override
+  Future<Map<String, dynamic>?> getProviderMetadata(
+      String providerId, String resourceType, String resourceId) async {
+    calls.add((providerId, resourceType, resourceId));
+    return {
+      'track': {'cover_url': '//example.com/track.jpg', 'isrc': 'USAB12300001'},
+    };
+  }
+}
+
 class _FakeNativeWorker extends NativeDownloadWorker {
   final List<List<Map<String, dynamic>>> startedBatches = [];
   NativeWorkerSnapshot? snapshotToReturn;
@@ -391,6 +404,25 @@ void main() {
     expect(success, hasLength(1));
     expect(success.single.level, LogLevel.info);
     expect(success.single.message, contains('qobuz-web'));
+  });
+
+  test('native worker request includes a recovered track cover', () async {
+    final bridge = _CoverBridge();
+    final worker = _FakeNativeWorker();
+    final c = ProviderContainer(overrides: [
+      backendBridgeProvider.overrideWithValue(bridge),
+      downloadDirPathProvider.overrideWithValue(Future.value('/fake/downloads')),
+      nativeDownloadWorkerProvider.overrideWithValue(worker),
+    ]);
+    addTearDown(c.dispose);
+    await c.read(downloadQueueProvider.notifier).enqueue(const Track(
+      id: 'tidal:17', name: 'Song', artists: 'Artist', isrc: 'USAB12300001',
+      ));
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    final request = worker.startedBatches.single.single;
+    final payload = jsonDecode(request['request_json'] as String) as Map<String, dynamic>;
+    expect(bridge.calls, [('tidal', 'track', '17')]);
+    expect(payload['cover_url'], 'https://example.com/track.jpg');
   });
 
   test('enqueue hands the item to the native worker when available', () async {

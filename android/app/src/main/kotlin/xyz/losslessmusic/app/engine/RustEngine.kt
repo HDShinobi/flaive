@@ -2,6 +2,7 @@ package xyz.losslessmusic.app.engine
 
 import com.zarz.mornye.requireSuccessfulExtensionAction
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
@@ -190,6 +191,17 @@ class RustEngine(
             val c = requireCore()
             val request = JSONObject(requestJson)
             val outputDir = request.optString("output_dir", "")
+            if (outputDir.isNotBlank()) {
+                require(File(outputDir).isAbsolute) { "Download output directory must be absolute" }
+                val directory = File(canonical(outputDir))
+                val root = request.optString("download_root", "").takeIf { it.isNotBlank() }
+                require(root == null || directory.toPath().startsWith(File(canonical(root)).toPath())) {
+                    "Download output directory is outside the download root"
+                }
+                check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) {
+                    "Could not create download output directory: $outputDir"
+                }
+            }
             val result = withGrant(c, outputDir) {
                 PostDownload.apply(c, request, c.downloadWithPump(requestJson), log)
             }
@@ -264,7 +276,15 @@ class RustEngine(
     override fun editFileMetadata(filePath: String, metadataJson: String): String {
         val c = requireCore()
         val p = canonical(filePath)
-        return withGrant(c, parentOf(p)) { c.editFileMetadata(p, metadataJson) }
+        val cover = (JSONTokener(metadataJson).nextValue() as? JSONObject)
+            ?.optString("cover_path", "")?.trim().orEmpty()
+        val parent = parentOf(p)
+        val coverParent = cover.takeIf { it.isNotEmpty() }?.let { parentOf(canonical(it)) }
+        return withGrant(c, parent) {
+            withGrant(c, coverParent?.takeUnless { it == parent }.orEmpty()) {
+                c.editFileMetadata(p, metadataJson)
+            }
+        }
     }
 
     override fun reEnrichFile(requestJson: String): String {

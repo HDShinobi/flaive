@@ -65,6 +65,9 @@ object AutoConvert {
                 else -> error("Unsupported conversion format")
             }
         }
+        if (t.format in setOf("alac", "mp3", "aac")) {
+            a.addAll(listOf("-map", "0:v?", "-c:v", "copy", "-disposition:v", "attached_pic"))
+        }
         a.addAll(listOf(output, "-y"))
         return a
     }

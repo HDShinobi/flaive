@@ -282,16 +282,16 @@ void main() {
         (tester) async {
       await pumpDiscoverTab(
         tester,
-        catalog: [_fakeStoreExt(minAppVersion: '5.3.2')],
+        catalog: [_fakeStoreExt(minAppVersion: '5.5.2')],
       );
-      expect(find.textContaining('Requires engine 5.3.2'), findsOneWidget);
+      expect(find.textContaining('Requires engine 5.5.2'), findsOneWidget);
       final button = tester.widget<TextButton>(
         find.widgetWithText(TextButton, 'Install'),
       );
       expect(button.onPressed, isNull);
     });
 
-    for (final minimum in ['5.3.1', '5.3.0', null]) {
+    for (final minimum in ['5.5.1', '5.5.0', null]) {
       testWidgets('allows install with minimum engine $minimum', (tester) async {
         await pumpDiscoverTab(
           tester,
@@ -309,10 +309,10 @@ void main() {
         (tester) async {
       await pumpDiscoverTab(
         tester,
-        catalog: [_fakeStoreExt(version: '2.0.0', minAppVersion: '5.3.2')],
+        catalog: [_fakeStoreExt(version: '2.0.0', minAppVersion: '5.5.2')],
         installed: [_fakeInstalledExt(id: 'test-ext')],
       );
-      expect(find.textContaining('Requires engine 5.3.2'), findsOneWidget);
+      expect(find.textContaining('Requires engine 5.5.2'), findsOneWidget);
       expect(find.text('Update to v2.0.0'), findsNothing);
       expect(find.text('Installed'), findsOneWidget);
     });

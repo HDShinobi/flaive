@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lossless_music_download/services/app_log.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +19,7 @@ import 'package:lossless_music_download/providers/download_options_provider.dart
 import 'package:lossless_music_download/providers/download_queue_provider.dart';
 import 'package:lossless_music_download/providers/extensions_provider.dart';
 import 'package:lossless_music_download/services/backend_bridge.dart';
+import 'package:lossless_music_download/services/container_remux_service.dart';
 import 'package:lossless_music_download/services/download_paths.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -26,6 +30,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _FakeBridge extends BackendBridge {
   Map<String, dynamic> downloadResult = {};
   bool throwOnDownload = false;
+  Map<String, dynamic>? providerMetadata;
+  final metadataCalls = <(String, String, String)>[];
+  Future<Map<String, dynamic>> Function(String, Map<String, String>)? editMetadata;
+
+  @override
+  Future<Map<String, dynamic>?> getProviderMetadata(
+      String providerId, String resourceType, String resourceId) async {
+    metadataCalls.add((providerId, resourceType, resourceId));
+    return providerMetadata;
+  }
+
+  @override
+  Future<Map<String, dynamic>> editFileMetadata(
+      String path, Map<String, String> fields) async {
+    return editMetadata == null ? {} : await editMetadata!(path, fields);
+  }
 
   final List<String> cancelCalls = [];
   final List<DownloadRequest> downloadCalls = [];
@@ -138,11 +158,78 @@ const _track = Track(
 // ---------------------------------------------------------------------------
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
+
+  test('Dart fallback caches a recovered cover across tracks in a queue run', () async {
+    final bridge = _FakeBridge()..providerMetadata = {
+      'album_info': {'id': '1', 'images': '//example.com/album.jpg'},
+    };
+    final c = _makeContainer(bridge);
+    addTearDown(c.dispose);
+    final queue = c.read(downloadQueueProvider.notifier);
+    await queue.pause();
+    await queue.enqueue(const Track(id: 'tidal:7', name: 'First', artists: 'A', albumId: '1'));
+    await queue.enqueue(const Track(id: 'tidal:8', name: 'Second', artists: 'A', albumId: '1'));
+    await queue.resume();
+    await _pump();
+    expect(bridge.metadataCalls, [('tidal', 'album', '1')]);
+    expect(bridge.downloadCalls.map((request) => request.coverUrl),
+        List.filled(2, 'https://example.com/album.jpg'));
+  });
+
+  for (final embedCover in [true, false]) {
+    test('Dart FLAC remux uses result cover when embedding is $embedCover', () async {
+      SharedPreferences.setMockInitialValues({'embed_cover': embedCover});
+      final root = Directory('${Directory.systemTemp.path}/codex-scratch');
+      await root.create(recursive: true);
+      final dir = await root.createTemp('download-remux-cover-');
+      addTearDown(() => dir.delete(recursive: true));
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+      addTearDown(() => binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+      final source = await File('${dir.path}/song.m4a').writeAsString('mp4');
+      final originalRunner = ContainerRemuxService.execRunner;
+      addTearDown(() => ContainerRemuxService.execRunner = originalRunner);
+      ContainerRemuxService.execRunner = (args) async {
+        await File(args.last).writeAsString('flac');
+        return true;
+      };
+      final edited = Completer<Map<String, String>>();
+      final bridge = _FakeBridge()..downloadResult = {
+        'success': true, 'file_path': source.path, 'decryption_key': 'key',
+        'cover_url': 'https://example.com/result.jpg',
+      }..editMetadata = (path, fields) async {
+        expect(path, '${dir.path}/song.flac');
+        if (embedCover) expect(await File(fields['cover_path']!).readAsString(), 'cover');
+        edited.complete(fields);
+        return {'success': true};
+      };
+      final c = _makeContainer(bridge);
+      addTearDown(c.dispose);
+      final requests = <Uri>[];
+      await http.runWithClient(() async {
+        await c.read(downloadQueueProvider.notifier).enqueue(_track);
+        await _pump();
+      }, () => MockClient((request) async {
+        requests.add(request.url);
+        return http.Response('cover', 200);
+      }));
+      expect(edited.isCompleted, isTrue);
+      final fields = await edited.future;
+      if (embedCover) {
+        expect(requests.single.toString(), 'https://example.com/result.jpg');
+        expect(File(fields['cover_path']!).existsSync(), isFalse);
+      } else {
+        expect(requests, isEmpty);
+        expect(fields, isNot(contains('cover_path')));
+      }
+      expect(c.read(downloadQueueProvider).single.status, 'done');
+    });
+  }
 
   for (final retryAll in [false, true]) {
     test('playlistName survives ${retryAll ? "retry all failed" : "retry"} in entry and request', () async {

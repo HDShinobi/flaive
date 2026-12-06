@@ -28,11 +28,20 @@ class AutoConvertTest {
         assertFalse(AutoConvert.alreadySatisfied(caps, "wav", 16, 44100))
         assertFalse(AutoConvert.alreadySatisfied(caps, "flac", null, null))
     }
-    @Test fun `mp3 args map audio only with id3v2 3`() {
+    @Test fun `mp3 args map audio with id3v2 3`() {
         val a = args("mp3")
         assertEquals("0:a", a[a.indexOf("-map") + 1])
         assertEquals("3", a[a.indexOf("-id3v2_version") + 1])
         assertTrue(a.contains("libmp3lame"))
+    }
+    @Test fun `formats with picture streams carry attached artwork`() {
+        for (format in listOf("flac", "alac", "aac", "mp3")) {
+            val a = args(format)
+            assertEquals("-map", a[a.indexOf("0:v?") - 1])
+            assertEquals("copy", a[a.indexOf("-c:v") + 1])
+            assertEquals("attached_pic", a[a.indexOf("-disposition:v") + 1])
+        }
+        assertFalse(args("opus").contains("0:v?"))
     }
     @Test fun `opus args use libopus vbr`() {
         val a = args("opus")

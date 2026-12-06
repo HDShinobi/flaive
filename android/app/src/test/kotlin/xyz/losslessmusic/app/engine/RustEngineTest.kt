@@ -289,26 +289,77 @@ class RustEngineTest {
     @Test fun setAppVersionIsIgnored() { engine.setAppVersion("0.10.0"); init(); assertEquals(EngineVersion.SPOTIFLAC_ENGINE_VERSION, createArgs[3]) }
 
     // --- methods ---
+    private val outputDir: File get() = File(files, "Artist/Album")
+
+    @Test fun onlyDownloadCreatesMissingOutputDirectoryBeforeGrant() {
+        init()
+        fake.beforeGrant = { dirs ->
+            check(dirs.all { File(it).isDirectory })
+        }
+        assertThrows<IllegalStateException> { engine.checkDuplicate(outputDir.path, "I") }
+        assertFalse(outputDir.exists())
+        assertThrows<IllegalStateException> { engine.readTrackMetadata(File(outputDir, "track.flac").path) }
+        assertFalse(outputDir.exists())
+
+        val result = engine.downloadByStrategy(JSONObject().put("output_dir", outputDir.path).toString())
+        assertTrue(JSONObject(result).getBoolean("success"))
+        assertTrue(outputDir.isDirectory)
+        assertEquals(0, fake.openLeases)
+    }
+
+    @Test fun outputDirectoryOutsideDownloadRootFailsBeforeCreation() {
+        init()
+        val root = tmp.newFolder("downloads")
+        val outside = File(files, "outside")
+        val request = JSONObject().put("output_dir", outside.path).put("download_root", root.path)
+        val result = JSONObject(engine.downloadByStrategy(request.toString()))
+        assertFalse(result.getBoolean("success"))
+        assertFalse(outside.exists())
+        assertEquals(0, fake.leasesOpened)
+    }
+
+    @Test fun outputDirectoryOccupiedByFileFailsBeforeGrant() {
+        init()
+        val occupied = tmp.newFile()
+        val result = engine.downloadByStrategy(JSONObject().put("output_dir", occupied.path).toString())
+        assertFalse(JSONObject(result).getBoolean("success"))
+        assertFalse(fake.calls.contains("download"))
+        assertEquals(0, fake.leasesOpened)
+    }
+
+    @Test fun metadataEditGrantsExistingCoverParentAndReleasesBothLeases() {
+        init()
+        val coverDir = tmp.newFolder("cover")
+        val cover = File(coverDir, "cover.jpg").apply { writeText("picture") }
+        val audio = File(files, "track.flac")
+        engine.editFileMetadata(audio.path, JSONObject().put("cover_path", cover.path).toString())
+        assertEquals(listOf("grant:${files.canonicalPath}", "grant:${coverDir.canonicalPath}",
+            "edit:${audio.canonicalPath}", "release", "release"), fake.calls.takeLast(5))
+        assertEquals(0, fake.openLeases)
+    }
+
     @Test fun downloadGrantsOutputDirAndIndexesTheFile() {
         init()
-        val res = engine.downloadByStrategy("{\"item_id\":\"1\",\"output_dir\":\"/out\",\"isrc\":\"REQ\"}")
+        fake.downloadResult = JSONObject().put("success", true).put("isrc", "ISRC1")
+            .put("file_path", File(outputDir, "a.flac").path).toString()
+        val res = engine.downloadByStrategy("{\"item_id\":\"1\",\"output_dir\":\"${outputDir.path}\",\"isrc\":\"REQ\"}")
         assertTrue(JSONObject(res).getBoolean("success"))
-        assertTrue(fake.calls.contains("grant:${File("/out").canonicalPath}"))
-        assertTrue(fake.calls.contains("addIsrc:/out:ISRC1:/out/a.flac"))
+        assertTrue(fake.calls.contains("grant:${outputDir.canonicalPath}"))
+        assertTrue(fake.calls.contains("addIsrc:${outputDir.path}:ISRC1:${outputDir.path}/a.flac"))
         assertEquals(0, fake.openLeases)
     }
 
     @Test fun postDownloadRunsInsideGrantAndReclassifiesPreflightFailure() {
         init()
         fake.calls.clear()
-        val request = JSONObject().put("output_dir", "/out")
+        val request = JSONObject().put("output_dir", outputDir.path)
             .put("track_name", "One More Time").put("embed_lyrics", true)
             .put("embed_metadata", true).toString()
-        fake.downloadResult = "{\"success\":true,\"file_path\":\"/out/new.flac\"}"
+        fake.downloadResult = "{\"success\":true,\"file_path\":\"${outputDir.path}/new.flac\"}"
 
         assertTrue(JSONObject(engine.downloadByStrategy(request)).getBoolean("success"))
         assertEquals(
-            listOf("grant:${File("/out").canonicalPath}", "download", "lyrics:One More Time", "embedLyrics:/out/new.flac", "release"),
+            listOf("grant:${outputDir.canonicalPath}", "download", "lyrics:One More Time", "embedLyrics:${outputDir.path}/new.flac", "release"),
             fake.calls.take(5),
         )
         assertEquals(0, fake.openLeases)
@@ -321,27 +372,27 @@ class RustEngineTest {
 
     @Test fun inBandDownloadFailureIsReturnedUnchangedAndNotIndexed() {
         init(); fake.downloadResult = "{\"success\":false,\"error\":\"x\",\"error_type\":\"network\"}"
-        val res = JSONObject(engine.downloadByStrategy("{\"output_dir\":\"/out\"}"))
+        val res = JSONObject(engine.downloadByStrategy("{\"output_dir\":\"${outputDir.path}\"}"))
         assertFalse(res.getBoolean("success")); assertEquals("network", res.getString("error_type"))
         assertFalse(fake.calls.any { it.startsWith("addIsrc") })
     }
 
     @Test fun grantScopesAreReleasedOnEveryPath() {
         init()
-        engine.downloadByStrategy("{\"output_dir\":\"/out\"}")
-        fake.downloadResult = "{\"success\":false}"; engine.downloadByStrategy("{\"output_dir\":\"/out\"}")
+        engine.downloadByStrategy("{\"output_dir\":\"${outputDir.path}\"}")
+        fake.downloadResult = "{\"success\":false}"; engine.downloadByStrategy("{\"output_dir\":\"${outputDir.path}\"}")
         fake.downloadThrows = IllegalStateException("structural")
-        val failed = JSONObject(engine.downloadByStrategy("{\"output_dir\":\"/out\"}"))
+        val failed = JSONObject(engine.downloadByStrategy("{\"output_dir\":\"${outputDir.path}\"}"))
         assertFalse(failed.getBoolean("success"))
         assertEquals("unknown", failed.getString("error_type"))
-        engine.scanLibraryFolder("/lib"); engine.checkDuplicate("/out", "I")
+        engine.scanLibraryFolder("/lib"); engine.checkDuplicate(outputDir.path, "I")
         assertEquals(0, fake.openLeases)
         assertTrue(fake.leasesOpened >= 5)
     }
 
     @Test fun thrownDownloadErrorReturnsUnknownFailure() {
         init(); fake.downloadThrows = IllegalStateException("network broke")
-        val result = JSONObject(engine.downloadByStrategy("{\"output_dir\":\"/out\"}"))
+        val result = JSONObject(engine.downloadByStrategy("{\"output_dir\":\"${outputDir.path}\"}"))
         assertFalse(result.getBoolean("success"))
         assertEquals("network broke", result.getString("error"))
         assertEquals("unknown", result.getString("error_type"))
@@ -350,7 +401,7 @@ class RustEngineTest {
 
     @Test fun cancelledDownloadErrorReturnsCancelledFailure() {
         init(); fake.downloadThrows = IllegalStateException("Download Cancelled")
-        val result = JSONObject(engine.downloadByStrategy("{\"output_dir\":\"/out\"}"))
+        val result = JSONObject(engine.downloadByStrategy("{\"output_dir\":\"${outputDir.path}\"}"))
         assertFalse(result.getBoolean("success"))
         assertEquals("cancelled", result.getString("error_type"))
     }
