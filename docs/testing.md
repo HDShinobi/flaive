@@ -42,30 +42,6 @@ Run Patrol tests via the patrol CLI:
 patrol test
 ```
 
-## Maestro UI Flows
-
-Install Maestro CLI:
-
-```bash
-curl -Ls "https://get.maestro.mobile.dev" | bash
-```
-
-Run the smoke flow against a running app on a connected device:
-
-```bash
-maestro test .maestro/smoke.yaml
-```
-
-### Maestro MCP (Claude Code integration)
-
-The `.mcp.json` at the project root registers the Maestro MCP server for Claude Code. Claude Code auto-discovers it.
-
-If you need to register it manually:
-
-```bash
-claude mcp add maestro -- maestro mcp
-```
-
 ## Dependencies
 
 | Package      | Version | Purpose                       |
