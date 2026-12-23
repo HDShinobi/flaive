@@ -46,6 +46,12 @@ class NonFlacTagPolicyTest {
         assertEquals("A, C", custom.getString("album_artist"))
         assertEquals(" / ", custom.getString("album_artist_separator"))
     }
+    @Test fun excludedTagsAreNotWritten() {
+        val r = JSONObject("""{"track_name":"T","artist_name":"A","isrc":"I","genre":"G","label":"L",
+            "copyright":"C","composer":"W","excluded_download_tags":["isrc","label","title","composer"]}""")
+        assertEquals(mapOf("TITLE" to "T", "ARTIST" to "A", "GENRE" to "G", "COPYRIGHT" to "C"),
+            NonFlacMetadataEmbedder.buildVorbisMetadata(r).filterKeys { it != "ALBUM" })
+    }
     @Test fun invalidSeparatorsAreIgnored() {
         val r = JSONObject().put("artist_name", "A, B")
             .put("metadata_separators", JSONObject().put("artist", "\n"))

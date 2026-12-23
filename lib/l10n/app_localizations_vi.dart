@@ -970,6 +970,32 @@ class AppLocalizationsVi extends AppLocalizations {
       'Dùng tối đa 16 ký tự, không dùng ký tự điều khiển.';
 
   @override
+  String get downloadTagsTitle => 'Tag ghi vào tệp';
+
+  @override
+  String get downloadTagsDescription =>
+      'Tắt tag nào thì bài tải mới sẽ không có tag đó. Tệp đã có không bị thay đổi.';
+
+  @override
+  String get downloadTagGenre => 'Thể loại';
+
+  @override
+  String get downloadTagComposer => 'Nhạc sĩ';
+
+  @override
+  String get downloadTagComment => 'Ghi chú';
+
+  @override
+  String get downloadTagLabel => 'Hãng đĩa';
+
+  @override
+  String get downloadTagCopyright => 'Bản quyền';
+
+  @override
+  String get downloadTagIsrcHint =>
+      'Khi tắt, một số bài trùng có thể bị tải lại.';
+
+  @override
   String get templateDefault => 'Mặc định (giữ cách hiện tại)';
 
   @override

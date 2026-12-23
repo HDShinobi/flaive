@@ -58,6 +58,38 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+  testWidgets('tag switches exclude tags and lock when tagging is off', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: const DownloadFileSettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final genre = find.widgetWithText(SwitchListTile, 'Genre');
+    await tester.scrollUntilVisible(genre, 200);
+    await tester.ensureVisible(genre);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(genre).value, isTrue);
+    await tester.tap(genre);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(genre).value, isFalse);
+    expect(c.read(excludedDownloadTagsProvider), {'genre'});
+    await c.read(embedMetadataProvider.notifier).set(false);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(genre).onChanged, isNull);
+    expect(c.read(excludedDownloadTagsProvider), {'genre'});
+  });
   testWidgets('template editor previews drafts and never saves invalid input', (
     tester,
   ) async {

@@ -66,6 +66,19 @@ class AutoConvertMetadataTest {
             { error("Metadata disabled") }, { _, _ -> error("Metadata disabled") }))
     }
 
+    @Test fun `unwrapped FLAC clears excluded tags the container may carry`() {
+        val request = JSONObject("""{"track_name":"Track","isrc":"I","genre":"G",
+            "excluded_download_tags":["isrc","copyright","title"]}""")
+        assertTrue(Mp4FlacUnwrapper.tagFlac("file.flac", request.toString(), { null }) { _, metadata ->
+            val fields = JSONObject(metadata)
+            assertEquals("", fields.getString("isrc"))
+            assertEquals("", fields.getString("copyright"))
+            assertEquals("G", fields.getString("genre"))
+            assertEquals("Track", fields.getString("title"))
+            """{"success":true}"""
+        })
+    }
+
     @Test fun `metadata ffmpeg failure is surfaced so auto conversion preserves source`() {
         val original = temp.newFile("song.converting.mp3").apply { writeText("audio") }
         val tagged = temp.newFile("tagged.mp3").apply { writeText("partial") }

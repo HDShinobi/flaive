@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
+import '../models/download_tags.dart';
 import '../models/metadata_separators.dart';
 import '../providers/download_options_provider.dart';
 import '../services/download_templates.dart';
@@ -19,6 +20,8 @@ class DownloadFileSettingsScreen extends ConsumerWidget {
     final rules = ref.watch(folderRulesProvider);
     final mode = ref.watch(artistTagModeProvider);
     final separators = ref.watch(metadataSeparatorsProvider);
+    final excludedTags = ref.watch(excludedDownloadTagsProvider);
+    final embedMetadata = ref.watch(embedMetadataProvider);
     return Scaffold(
       appBar: AppBar(title: Text(t.fileSettingsTitle)),
       body: ListView(
@@ -204,11 +207,37 @@ class DownloadFileSettingsScreen extends ConsumerWidget {
                 ),
               ),
             ),
+          const Divider(),
+          ListTile(
+            title: Text(t.downloadTagsTitle),
+            subtitle: Text(t.downloadTagsDescription),
+          ),
+          for (final tag in optionalDownloadTags)
+            SwitchListTile(
+              title: Text(_downloadTagLabel(t, tag)),
+              subtitle: tag == 'isrc' ? Text(t.downloadTagIsrcHint) : null,
+              value: embedMetadata && !excludedTags.contains(tag),
+              onChanged: embedMetadata
+                  ? (write) => ref
+                        .read(excludedDownloadTagsProvider.notifier)
+                        .setExcluded(tag, !write)
+                  : null,
+            ),
         ],
       ),
     );
   }
 }
+
+String _downloadTagLabel(AppLocalizations t, String tag) => switch (tag) {
+  'genre' => t.downloadTagGenre,
+  'composer' => t.downloadTagComposer,
+  'comment' => t.downloadTagComment,
+  'label' => t.downloadTagLabel,
+  'copyright' => t.downloadTagCopyright,
+  'isrc' => 'ISRC',
+  _ => 'UPC',
+};
 
 String _folderStructureLabel(AppLocalizations t, String value) =>
     switch (value) {

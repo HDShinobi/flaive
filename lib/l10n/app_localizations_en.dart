@@ -990,6 +990,32 @@ class AppLocalizationsEn extends AppLocalizations {
       'Use at most 16 characters, without control characters.';
 
   @override
+  String get downloadTagsTitle => 'Tags to write';
+
+  @override
+  String get downloadTagsDescription =>
+      'Turn off a tag to leave it out of new downloads. Files you already have are not changed.';
+
+  @override
+  String get downloadTagGenre => 'Genre';
+
+  @override
+  String get downloadTagComposer => 'Composer';
+
+  @override
+  String get downloadTagComment => 'Comment';
+
+  @override
+  String get downloadTagLabel => 'Record label';
+
+  @override
+  String get downloadTagCopyright => 'Copyright';
+
+  @override
+  String get downloadTagIsrcHint =>
+      'Without it, some duplicates may be downloaded again.';
+
+  @override
   String get templateDefault => 'Default (current behavior)';
 
   @override

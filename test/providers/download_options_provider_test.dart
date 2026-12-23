@@ -140,6 +140,25 @@ void main() {
     expect(restored.read(metadataSeparatorsProvider).genre, ' / ');
   });
 
+  test('excluded tags persist, ignore unknown keys and keep saved ones', () async {
+    SharedPreferences.setMockInitialValues({
+      'excluded_download_tags': ['genre', 'title'],
+    });
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    // No wait: a tap before the saved value loads keeps the saved tags.
+    final notifier = c.read(excludedDownloadTagsProvider.notifier);
+    await notifier.setExcluded('upc', true);
+    await notifier.setExcluded('artist', true);
+    expect(c.read(excludedDownloadTagsProvider), {'genre', 'upc'});
+    await notifier.setExcluded('genre', false);
+
+    final restored = ProviderContainer();
+    addTearDown(restored.dispose);
+    await restored.read(excludedDownloadTagsProvider.notifier).ready;
+    expect(restored.read(excludedDownloadTagsProvider), {'upc'});
+  });
+
   group('askBeforeDownloadProvider', () {
     test('default state is true', () {
       final container = ProviderContainer();

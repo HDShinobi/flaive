@@ -1868,6 +1868,54 @@ abstract class AppLocalizations {
   /// **'Use at most 16 characters, without control characters.'**
   String get separatorError;
 
+  /// No description provided for @downloadTagsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags to write'**
+  String get downloadTagsTitle;
+
+  /// No description provided for @downloadTagsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off a tag to leave it out of new downloads. Files you already have are not changed.'**
+  String get downloadTagsDescription;
+
+  /// No description provided for @downloadTagGenre.
+  ///
+  /// In en, this message translates to:
+  /// **'Genre'**
+  String get downloadTagGenre;
+
+  /// No description provided for @downloadTagComposer.
+  ///
+  /// In en, this message translates to:
+  /// **'Composer'**
+  String get downloadTagComposer;
+
+  /// No description provided for @downloadTagComment.
+  ///
+  /// In en, this message translates to:
+  /// **'Comment'**
+  String get downloadTagComment;
+
+  /// No description provided for @downloadTagLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Record label'**
+  String get downloadTagLabel;
+
+  /// No description provided for @downloadTagCopyright.
+  ///
+  /// In en, this message translates to:
+  /// **'Copyright'**
+  String get downloadTagCopyright;
+
+  /// No description provided for @downloadTagIsrcHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Without it, some duplicates may be downloaded again.'**
+  String get downloadTagIsrcHint;
+
   /// No description provided for @templateDefault.
   ///
   /// In en, this message translates to:

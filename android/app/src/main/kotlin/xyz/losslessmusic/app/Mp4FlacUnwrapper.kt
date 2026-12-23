@@ -210,6 +210,8 @@ object Mp4FlacUnwrapper {
             if (date.length >= 4) md.put("year", date.substring(0, 4))
             val track = req.optInt("track_number", 0)
             if (track > 0) md.put("trackNumber", track.toString())
+            // Remuxing copies the container's tags; an empty value clears one.
+            for (tag in NonFlacMetadataEmbedder.excludedTags(req)) md.put(tag, "")
             if (md.length() == 0) return true
             val coverUrl = req.optString("cover_url", "").trim()
             if (req.optBoolean("embed_max_quality_cover", true) && coverUrl.isNotEmpty()) {

@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/app_localizations.dart';
 import '../models/download_progress.dart';
 import '../models/download_request.dart';
+import '../models/download_tags.dart';
 import '../models/installed_extension.dart';
 import '../models/track.dart';
 import '../services/app_log.dart';
@@ -508,6 +509,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         ref.read(albumFolderTemplateProvider.notifier).ready,
         ref.read(artistTagModeProvider.notifier).ready,
         ref.read(metadataSeparatorsProvider.notifier).ready,
+        ref.read(excludedDownloadTagsProvider.notifier).ready,
         ref.read(embedMetadataProvider.notifier).ready,
         ref.read(embedCoverProvider.notifier).ready,
         ref.read(embedLyricsProvider.notifier).ready,
@@ -756,6 +758,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       useFallback: ref.read(autoFallbackProvider),
       artistTagMode: ref.read(artistTagModeProvider),
       metadataSeparators: ref.read(metadataSeparatorsProvider),
+      excludedDownloadTags: ref.read(excludedDownloadTagsProvider),
       writeLrcSidecar: ref.read(writeLrcSidecarProvider),
       redownloadFakeHiRes: ref.read(redownloadFakeHiResProvider),
       autoConvertDownloads: ref.read(autoConvertDownloadsProvider),
@@ -1004,6 +1007,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       final embedMetadata = ref.read(embedMetadataProvider);
       final embedCover = ref.read(embedCoverProvider);
       final embedLyrics = ref.read(embedLyricsProvider);
+      final excludedTags = ref.read(excludedDownloadTagsProvider);
 
       final coverUrl = await _prepareDownloadCover(next.track);
       if (!ref.mounted || !state.any((e) => e.itemId == next.itemId)) return;
@@ -1050,6 +1054,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         useFallback: ref.read(autoFallbackProvider),
         artistTagMode: ref.read(artistTagModeProvider),
         metadataSeparators: ref.read(metadataSeparatorsProvider),
+        excludedDownloadTags: excludedTags,
         writeLrcSidecar: ref.read(writeLrcSidecarProvider),
       );
 
@@ -1091,6 +1096,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
           track: next.track,
           coverUrl: finalCover,
           embedMetadata: embedMetadata,
+          excludedTags: excludedTags,
         );
         // Direct FLAC is tagged in the engine. Non-FLAC downloads
         // (Opus/M4A/MP3) are tagged here via FFmpeg.
@@ -1101,6 +1107,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
           embedMetadata: embedMetadata,
           coverUrl: finalCover,
           embedLyrics: embedLyrics,
+          excludedTags: excludedTags,
         );
         if (req.writeLrcSidecar) {
           await _writeLrcSidecar(bridge, res, next.track);
@@ -1153,6 +1160,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     required Track track,
     required String? coverUrl,
     required bool embedMetadata,
+    required Set<String> excludedTags,
   }) async {
     final flacPath = await ContainerRemuxService.finalizeDownload(res);
     if (flacPath == null) return; // nothing to decrypt/unwrap
@@ -1177,6 +1185,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         if (track.trackNumber != null) 'trackNumber': '${track.trackNumber}',
         if (track.releaseDate != null) 'year': _yearOf(track.releaseDate),
         if (track.isrc != null) 'isrc': track.isrc!,
+        // Remuxing copies the container's tags; an empty value clears one.
+        for (final tag in excludedTags) tag: '',
       });
       if (result['success'] == false || result['error'] != null) {
         debugPrint('[DownloadQueue] tagging finalized FLAC failed: ${result['error']}');
@@ -1199,6 +1209,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     required bool embedMetadata,
     required String? coverUrl,
     required bool embedLyrics,
+    required Set<String> excludedTags,
   }) async {
     if (!embedMetadata) return;
     final filePath = res['file_path']?.toString() ?? '';
@@ -1225,6 +1236,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       if ((track.trackNumber ?? 0) > 0) 'TRACKNUMBER': '${track.trackNumber}',
       if ((track.discNumber ?? 0) > 0) 'DISCNUMBER': '${track.discNumber}',
     };
+    removeExcludedVorbisTags(metadata, excludedTags);
 
     if (embedLyrics) {
       try {

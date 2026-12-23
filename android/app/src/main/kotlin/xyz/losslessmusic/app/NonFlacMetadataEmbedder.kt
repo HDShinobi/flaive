@@ -96,7 +96,19 @@ object NonFlacMetadataEmbedder {
         if (trackNumber > 0) out["TRACKNUMBER"] = trackNumber.toString()
         val discNumber = request.optInt("disc_number", 0)
         if (discNumber > 0) out["DISCNUMBER"] = discNumber.toString()
+        for (tag in excludedTags(request)) out.remove(optionalTags.getValue(tag))
         return out
+    }
+
+    /** Engine key of each tag the user may leave out, and the Vorbis key written for it. */
+    private val optionalTags = mapOf(
+        "genre" to "GENRE", "composer" to "COMPOSER", "comment" to "COMMENT",
+        "label" to "ORGANIZATION", "copyright" to "COPYRIGHT", "isrc" to "ISRC", "upc" to "BARCODE",
+    )
+
+    internal fun excludedTags(request: JSONObject): Set<String> {
+        val tags = request.optJSONArray("excluded_download_tags") ?: return emptySet()
+        return (0 until tags.length()).map { tags.optString(it) }.filter { it in optionalTags }.toSet()
     }
 
     private fun separator(request: JSONObject, field: String): String =

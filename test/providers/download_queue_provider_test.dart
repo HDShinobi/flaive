@@ -183,7 +183,10 @@ void main() {
 
   for (final embedCover in [true, false]) {
     test('Dart FLAC remux uses result cover when embedding is $embedCover', () async {
-      SharedPreferences.setMockInitialValues({'embed_cover': embedCover});
+      SharedPreferences.setMockInitialValues({
+        'embed_cover': embedCover,
+        'excluded_download_tags': ['isrc', 'copyright'],
+      });
       final root = Directory('${Directory.systemTemp.path}/codex-scratch');
       await root.create(recursive: true);
       final dir = await root.createTemp('download-remux-cover-');
@@ -213,13 +216,20 @@ void main() {
       final requests = <Uri>[];
       await http.runWithClient(() async {
         await c.read(downloadQueueProvider.notifier).enqueue(_track);
-        await _pump();
+        // Real file I/O: poll, since a busy machine exceeds one _pump().
+        for (var i = 0; i < 50; i++) {
+          await _pump();
+          if (c.read(downloadQueueProvider).single.status == 'done') break;
+        }
       }, () => MockClient((request) async {
         requests.add(request.url);
         return http.Response('cover', 200);
       }));
       expect(edited.isCompleted, isTrue);
       final fields = await edited.future;
+      expect(fields['title'], 'Test Song');
+      expect(fields['isrc'], '', reason: 'clears the tag copied by the remux');
+      expect(fields['copyright'], '');
       if (embedCover) {
         expect(requests.single.toString(), 'https://example.com/result.jpg');
         expect(File(fields['cover_path']!).existsSync(), isFalse);
@@ -269,6 +279,7 @@ void main() {
       'album_folder_template': '{album} ({year})',
       'artist_tag_mode': 'primary',
       'metadata_separators': '{"genre":" / "}',
+      'excluded_download_tags': ['genre', 'isrc'],
       'embed_metadata': false,
       'embed_cover': false,
       'embed_lyrics': false,
@@ -287,6 +298,7 @@ void main() {
     expect(json['filename_format'], '{title} - {artist}');
     expect(json['artist_tag_mode'], 'primary');
     expect(json['metadata_separators']['genre'], ' / ');
+    expect(json['excluded_download_tags'], ['genre', 'isrc']);
     expect(json['embed_metadata'], false);
     expect(json['embed_max_quality_cover'], false);
     expect(json['embed_lyrics'], false);

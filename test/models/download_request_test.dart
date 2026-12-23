@@ -40,12 +40,22 @@ void main() {
         'composer': ', ', 'genre': ' | '});
     });
 
+    test('excluded tags keep their values in the request', () {
+      final json = const DownloadRequest(trackName: 'S', artistName: 'A',
+        outputDir: '/dl', isrc: 'USAAA2600001',
+        excludedDownloadTags: {'isrc', 'genre'}).toJson();
+      expect(json['excluded_download_tags'], ['isrc', 'genre']);
+      // Matching and the duplicate check still need the ISRC.
+      expect(json['isrc'], 'USAAA2600001');
+    });
+
     test('default formatting payload preserves existing behavior', () {
       final json = const DownloadRequest(trackName: 'S', artistName: 'A',
         outputDir: '/dl').toJson();
       expect(json['artist_tag_mode'], 'joined');
       expect(json['filename_format'], '{artist} - {title}');
       expect(json.containsKey('metadata_separators'), isFalse);
+      expect(json.containsKey('excluded_download_tags'), isFalse);
       expect(json.containsKey('album_folder_template'), isFalse);
     });
 

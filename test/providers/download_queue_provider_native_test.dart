@@ -498,6 +498,7 @@ void main() {
       'album_folder_template': '{album} ({year})',
       'artist_tag_mode': 'primary',
       'metadata_separators': '{"genre":" / "}',
+      'excluded_download_tags': ['genre', 'isrc'],
       'embed_metadata': false,
       'embed_cover': false,
       'embed_lyrics': false,
@@ -520,6 +521,7 @@ void main() {
     expect(json['filename_format'], '{title} - {artist}');
     expect(json['artist_tag_mode'], 'primary');
     expect(json['metadata_separators']['genre'], ' / ');
+    expect(json['excluded_download_tags'], ['genre', 'isrc']);
     expect(json['embed_metadata'], false);
     expect(json['embed_max_quality_cover'], false);
     expect(json['embed_lyrics'], false);

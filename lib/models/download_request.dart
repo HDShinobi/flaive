@@ -31,6 +31,9 @@ class DownloadRequest {
   // SpotiFLAC contract fields with defaults matching SpotiFLAC's defaults.
   final String artistTagMode;
   final MetadataSeparators metadataSeparators;
+
+  /// Keys from `optionalDownloadTags` the engine must not write to the file.
+  final Set<String> excludedDownloadTags;
   final String lyricsMode;
   final String songLinkRegion;
 
@@ -72,6 +75,7 @@ class DownloadRequest {
     this.coverMaxDimension = 0,
     this.artistTagMode = 'joined',
     this.metadataSeparators = const MetadataSeparators(),
+    this.excludedDownloadTags = const {},
     this.lyricsMode = 'embed',
     this.songLinkRegion = 'US',
   });
@@ -130,6 +134,8 @@ class DownloadRequest {
         'artist_tag_mode': artistTagMode,
         if (!metadataSeparators.isDefault)
           'metadata_separators': metadataSeparators.toJson(),
+        if (excludedDownloadTags.isNotEmpty)
+          'excluded_download_tags': excludedDownloadTags.toList(),
         'lyrics_mode': lyricsMode,
         'songlink_region': songLinkRegion,
       };

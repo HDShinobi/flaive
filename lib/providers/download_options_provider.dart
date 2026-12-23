@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/download_paths.dart';
 import '../services/download_templates.dart';
+import '../models/download_tags.dart';
 import '../models/metadata_separators.dart';
 
 class AskBeforeDownloadNotifier extends Notifier<bool> {
@@ -223,6 +224,40 @@ class MetadataSeparatorsNotifier extends Notifier<MetadataSeparators> {
 final metadataSeparatorsProvider =
     NotifierProvider<MetadataSeparatorsNotifier, MetadataSeparators>(
       MetadataSeparatorsNotifier.new);
+
+/// Optional tags the user does not want written to downloaded files.
+class ExcludedDownloadTagsNotifier extends Notifier<Set<String>> {
+  static const _key = 'excluded_download_tags';
+  bool _explicitlySet = false;
+  late Future<void> ready;
+
+  @override
+  Set<String> build() {
+    _explicitlySet = false;
+    ready = Future.microtask(() async {
+      final p = await SharedPreferences.getInstance();
+      if (ref.mounted && !_explicitlySet) {
+        state = {...?p.getStringList(_key)?.where(optionalDownloadTags.contains)};
+      }
+    });
+    return const {};
+  }
+
+  Future<void> setExcluded(String tag, bool excluded) async {
+    if (!optionalDownloadTags.contains(tag)) return;
+    // A tap before the saved value loads must not drop the other tags.
+    await ready;
+    if (!ref.mounted) return;
+    _explicitlySet = true;
+    state = excluded ? {...state, tag} : ({...state}..remove(tag));
+    final p = await SharedPreferences.getInstance();
+    await p.setStringList(_key, state.toList());
+  }
+}
+
+final excludedDownloadTagsProvider =
+    NotifierProvider<ExcludedDownloadTagsNotifier, Set<String>>(
+      ExcludedDownloadTagsNotifier.new);
 
 final wifiOnlyProvider = NotifierProvider<_BoolPrefNotifier, bool>(
   () => _BoolPrefNotifier('download_wifi_only', false),
