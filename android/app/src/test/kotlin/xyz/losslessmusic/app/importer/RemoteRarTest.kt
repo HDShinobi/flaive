@@ -112,7 +112,7 @@ class RemoteRarTest {
 
     @Test fun `RAR 5 needs few requests when headers are copied to the end`() {
         val files = List(10) { file5("$it.flac", song) }
-        fun build(damage: Boolean): ByteArray {
+        fun build(damage: Boolean, overlap: Boolean = false): ByteArray {
             // The distance has a fixed width here, so the main header keeps its size.
             fun main(distance: Int) = block5(1, 0, number(0), number(5) + number(1) + number(1) +
                 byteArrayOf((distance and 127 or 128).toByte(), (distance shr 7 and 127 or 128).toByte(), (distance shr 14).toByte()))
@@ -122,7 +122,7 @@ class RemoteRarTest {
             var at = 8 + mainSize
             var copies = ByteArray(0)
             for (i in files.indices) {
-                val body = number(0) + number((block - at).toLong()) + number(small[i].size.toLong()) +
+                val body = number(0) + number((block - at).toLong()) + number(small[i].size.toLong() + if (overlap) 1 else 0) +
                     small[i].clone().also { if (damage) it[6] = (it[6] + 1).toByte() }
                 copies += ByteArray(4) + number(body.size.toLong()) + body
                 at += files[i].size
@@ -138,6 +138,10 @@ class RemoteRarTest {
         assertTrue("${quick.requests} requests", quick.requests <= 3)
         assertEquals(RemoteRar.list(quick), RemoteRar.list(slow))
         assertTrue("${slow.requests} requests", slow.requests >= 10)
+        // Copies reaching into the next record are not taken.
+        val greedy = Memory(build(damage = false, overlap = true))
+        assertEquals(RemoteRar.list(quick), RemoteRar.list(greedy))
+        assertTrue("${greedy.requests} requests", greedy.requests >= 10)
     }
 
     // RAR 4

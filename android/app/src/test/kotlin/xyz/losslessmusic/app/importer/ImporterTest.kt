@@ -339,6 +339,22 @@ class ImporterTest {
         assertEquals(null, ImageSize.pixels(png(1000, 1000).also { it[11] = 14 }))
     }
 
+    @Test fun `long names from the host cannot be multiplied without end`() {
+        fun entry(id: String, name: String) = """<div class="flip-entry" id="entry-$id"><a href="https://drive.google.com/file/d/$id/view"><div class="flip-entry-title">$name</div></a></div>"""
+        fun folder(id: String, name: String) = """<div class="flip-entry" id="entry-$id"><a href="https://drive.google.com/drive/folders/$id"><div class="flip-entry-title">$name</div></a></div>"""
+        fun page(title: String, body: String) = "<title>$title</title><div class=\"flip-entries\">$body</div>"
+        driveFolders["long-title-01"] = page("T".repeat(500_000), entry("song-one-001", "a.mp3") + entry("song-two-001", "b.mp3"))
+        val path = tracks(resolve("https://drive.google.com/drive/folders/long-title-01"))[0].getJSONObject("import_source").getString("path")
+        assertEquals("T".repeat(255) + "/a.mp3", path)
+
+        // 200 songs below a folder name of 200,000 letters would need 40 million.
+        driveFolders["long-outer-01"] = page("N", folder("long-inner-01", "F".repeat(200_000)))
+        driveFolders["long-inner-01"] = page("F", (100..299).joinToString("") { entry("song-many-$it", "$it.mp3") })
+        assertEquals(ImportException.UNSUPPORTED, assertThrows(ImportException::class.java) {
+            resolve("https://drive.google.com/drive/folders/long-outer-01")
+        }.code)
+    }
+
     @Test fun `archives behind one link share the entry limit`() {
         val half = ByteArrayOutputStream()
         ZipOutputStream(half).use { zip -> repeat(30_000) { zip.putNextEntry(ZipEntry("$it.txt")); zip.closeEntry() } }

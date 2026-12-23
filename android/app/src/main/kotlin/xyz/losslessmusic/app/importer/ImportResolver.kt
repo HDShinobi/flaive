@@ -28,8 +28,13 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
         /** Shared by every folder and archive behind one link. */
         var entries = RemoteZip.MAX_ENTRIES
 
-        /** Letters in the names of those entries, which stay in memory. */
-        var names = 32 * 1024 * 1024L
+        /** Letters in the names and paths of those entries, which stay in memory. */
+        private var letters = 32 * 1024 * 1024L
+
+        fun charge(count: Long) {
+            letters -= count
+            if (letters < 0) throw ImportException(ImportException.UNSUPPORTED, "This link holds too many files")
+        }
     }
 
     fun resolve(input: String): JSONObject {
@@ -129,8 +134,7 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
         val all = if (extensionOf(name) == "rar") RemoteRar.list(file, maxEntries = limits.entries)
             else RemoteZip.list(file, maxEntries = limits.entries)
         limits.entries -= all.size
-        limits.names -= all.sumOf { it.name.length.toLong() }
-        if (limits.names < 0) throw ImportException(ImportException.UNSUPPORTED, "This link holds too many files")
+        limits.charge(all.sumOf { it.name.length.toLong() })
         val entries = all.filter { !it.name.endsWith('/') }
         val found = ArrayList<Found>()
         var locked = 0
@@ -161,6 +165,7 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
             if (limits.entries <= 0) limits.skipped++
             else {
                 limits.entries--
+                limits.charge(path.length.toLong())
                 found += Found(path, spec)
             }
         } else if (extensionOf(path) in ARCHIVE) {
@@ -171,6 +176,7 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
             try {
                 val folder = path.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
                 val inside = archive(path.substringAfterLast('/'), spec, hosts.remote(spec), limits)
+                limits.charge(inside.files.size.toLong() * folder.length)
                 limits.skipped += inside.skipped
                 found += inside.files.map { Found(folder + it.path, it.spec) }
             } catch (e: ImportException) {
@@ -195,7 +201,8 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
     private fun rooted(files: List<Found>, title: String): List<Found> {
         val tops = files.map { if ('/' in it.path) it.path.substringBefore('/') else "" }.distinct()
         val hasRoot = tops.size == 1 && tops[0].isNotEmpty() && !TrackNames.isDiscFolder(tops[0])
-        return if (hasRoot || title.isBlank()) files else files.map { Found("${segment(title)}/${it.path}", it.spec) }
+        val top = segment(title).take(255) // repeated in every path
+        return if (hasRoot || title.isBlank()) files else files.map { Found("$top/${it.path}", it.spec) }
     }
 
     private fun describe(listing: Listing): JSONObject {

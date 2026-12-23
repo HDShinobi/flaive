@@ -109,7 +109,10 @@ internal object RemoteRar {
                 val end = data.end()
                 data.number() // flags
                 val offset = block - data.number()
-                val copy = data.bytes(data.number())
+                val length = data.number()
+                // Inside its own record, so all copies together never exceed the block.
+                if (length > end - data.at) throw corrupt()
+                val copy = data.bytes(length)
                 if (copy.size > 5 && intact(copy)) copies[offset] = copy
                 data.at = end
             }
