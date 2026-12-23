@@ -1,0 +1,31 @@
+{
+  "name": "archive-org",
+  "displayName": "Archive.org",
+  "version": "1.0.0",
+  "description": "Search, stream and download public audio from the Internet Archive in Lossless, High or Light quality.",
+  "author": "Flaive",
+  "homepage": "https://github.com/HDShinobi/flaive",
+  "type": ["metadata_provider", "download_provider"],
+  "permissions": {
+    "network": ["archive.org", "*.archive.org"],
+    "file": true
+  },
+  "skipMetadataEnrichment": true,
+  "searchBehavior": {
+    "enabled": true,
+    "placeholder": "Search Archive.org...",
+    "primary": false,
+    "thumbnailRatio": "square"
+  },
+  "urlHandler": {
+    "enabled": true,
+    "patterns": ["archive.org/"]
+  },
+  "qualityOptions": [
+    { "id": "LOSSLESS", "label": "Lossless", "description": "FLAC, ALAC, WAV or AIFF when the item has it" },
+    { "id": "HIGH", "label": "High", "description": "Best MP3, AAC or Ogg" },
+    { "id": "LIGHT", "label": "Light", "description": "Smallest file" }
+  ],
+  "icon": "icon.png",
+  "minAppVersion": "5.3.0"
+}
