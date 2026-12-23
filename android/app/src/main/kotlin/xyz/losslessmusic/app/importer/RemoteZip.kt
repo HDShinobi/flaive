@@ -28,7 +28,7 @@ internal object RemoteZip {
     private const val END_SIZE = 22
     private const val MAX_COMMENT = 0xFFFF
     private const val MAX_DIRECTORY = 32L * 1024 * 1024
-    private const val MAX_ENTRIES = 50_000
+    const val MAX_ENTRIES = 50_000
     private const val END_SIGNATURE = 0x06054b50
     private const val END64_SIGNATURE = 0x06064b50
     private const val LOCATOR64_SIGNATURE = 0x07064b50
@@ -36,7 +36,7 @@ internal object RemoteZip {
     private const val HEADER_SIGNATURE = 0x04034b50
     private const val UINT32_MAX = 0xFFFFFFFFL
 
-    fun list(file: RemoteFile, cancel: ImportCancel? = null): List<ZipEntryInfo> {
+    fun list(file: RemoteFile, cancel: ImportCancel? = null, maxEntries: Int = MAX_ENTRIES): List<ZipEntryInfo> {
         val size = file.requireSize(cancel)
         val tailStart = maxOf(0, size - END_SIZE - MAX_COMMENT)
         val tail = read(file, tailStart, (size - tailStart).toInt(), cancel)
@@ -76,18 +76,20 @@ internal object RemoteZip {
             read(file, start, directorySize.toInt(), cancel)
         }
         return try {
-            parse(directory, count, shift, size)
+            parse(directory, count, shift, size, maxEntries)
         } catch (e: IndexOutOfBoundsException) {
             throw corrupt("Damaged .zip index")
         }
     }
 
-    private fun parse(directory: ByteBuffer, count: Long, shift: Long, archiveSize: Long): List<ZipEntryInfo> {
+    private fun parse(
+        directory: ByteBuffer, count: Long, shift: Long, archiveSize: Long, maxEntries: Int,
+    ): List<ZipEntryInfo> {
         val entries = ArrayList<ZipEntryInfo>()
         var at = 0
         while (at + 46 <= directory.limit() && entries.size < count) {
             if (directory.getInt(at) != ENTRY_SIGNATURE) throw corrupt("Damaged .zip index")
-            if (entries.size >= MAX_ENTRIES) {
+            if (entries.size >= maxEntries) {
                 throw ImportException(ImportException.UNSUPPORTED, "This .zip holds too many files")
             }
             val flags = uint16(directory, at + 8)

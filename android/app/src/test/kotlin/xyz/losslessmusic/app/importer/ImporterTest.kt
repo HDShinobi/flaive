@@ -130,6 +130,14 @@ class ImporterTest {
             .put("a", base64(attributes)).put("k", base64(key)).put("s", content?.size ?: 0)
     }
 
+    /** Headers only: enough for the dimensions, padded to [size]. */
+    private fun jpeg(width: Int, height: Int, size: Int) = ByteBuffer.allocate(size)
+        .putShort(0xFFD8.toShort()).putShort(0xFFE0.toShort()).putShort(4).putShort(0)
+        .putShort(0xFFC0.toShort()).putShort(17).put(8).putShort(height.toShort()).putShort(width.toShort()).array()
+
+    private fun png(width: Int, height: Int) = ByteBuffer.allocate(100)
+        .putLong(-0x76afb1b8f2f5e5f6L).putInt(13).putInt(0x49484452).putInt(width).putInt(height).array()
+
     private fun song(size: Int, seed: Int = 1) = Random(seed).nextBytes(size)
 
     private fun zip(vararg entries: Triple<String, ByteArray, Boolean>): ByteArray {
@@ -213,7 +221,7 @@ class ImporterTest {
         val filler = song(3_000_000, seed = 9)
         driveFiles["zip-file-0001"] = Hosted("Gói 1.zip", zip(
             Triple("Album X/", ByteArray(0), true),
-            Triple("Album X/cover.jpg", song(5_000, 3), true),
+            Triple("Album X/cover.jpg", jpeg(600, 600, 5_000), true),
             Triple("Album X/CD1/10 - Mười.flac", stored, true),
             Triple("Album X/CD1/02 - Hai.flac", packed, false),
             Triple("Album X/booklet.pdf", filler, true),
@@ -305,6 +313,29 @@ class ImporterTest {
         driveFiles["huge-image-01"] = Hosted("cover.jpg", ByteArray(ImportPlayServer.MAX_IMAGE.toInt() + 1))
         val image = JSONObject().put("type", "drive").put("id", "huge-image-01")
         assertEquals(413, play(player.urlFor(image, "jpg")).responseCode)
+
+        // Small files with huge dimensions, and files that are no picture at all.
+        for ((id, bytes, status) in listOf(
+            Triple("good-image-01", jpeg(3000, 3000, 900), 200), Triple("wide-image-01", jpeg(60_000, 60_000, 900), 413),
+            Triple("good-png-0001", png(1000, 1000), 200), Triple("wide-png-0001", png(50_000, 50_000), 413),
+            Triple("not-image-001", song(900), 415))) {
+            driveFiles[id] = Hosted("x", bytes)
+            assertEquals(id, status, play(player.urlFor(JSONObject().put("type", "drive").put("id", id), "jpg")).responseCode)
+        }
+    }
+
+    @Test fun `archives behind one link share the entry limit`() {
+        val half = ByteArrayOutputStream()
+        ZipOutputStream(half).use { zip -> repeat(30_000) { zip.putNextEntry(ZipEntry("$it.txt")); zip.closeEntry() } }
+        fun entry(id: String) = """<div class="flip-entry" id="entry-$id"><a href="https://drive.google.com/file/d/$id/view"><div class="flip-entry-title">$id.zip</div></a></div>"""
+        driveFolders["heavy-folder1"] = "<title>N</title><div class=\"flip-entries\">" +
+            listOf("small-zip-001", "heavy-zip-001", "heavy-zip-002").joinToString("") { entry(it) } + "</div>"
+        driveFiles["small-zip-001"] = Hosted("s.zip", zip(Triple("a.mp3", song(10), true)))
+        driveFiles["heavy-zip-001"] = Hosted("1.zip", half.toByteArray())
+        driveFiles["heavy-zip-002"] = Hosted("2.zip", half.toByteArray())
+        val result = resolve("https://drive.google.com/drive/folders/heavy-folder1")
+        assertEquals(1, tracks(result).size)
+        assertEquals(1, result.getInt("skipped"))
     }
 
     @Test fun `hostile entry names cannot leave the download folder`() {

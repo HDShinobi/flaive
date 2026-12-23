@@ -11,6 +11,7 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.autohead.AutoHeadResponse
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondOutputStream
 import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
@@ -30,6 +31,7 @@ internal class ImportPlayServer(private val hosts: ImportHosts) {
     companion object {
         /** Pictures are decoded in memory, so larger ones are not served. */
         const val MAX_IMAGE = 10L * 1024 * 1024
+        private const val MAX_PIXELS = 40_000_000L
         private const val MAX_FILES = 5_000
         private val RANGE = Regex("""bytes=(\d+)-(\d*)""")
     }
@@ -75,8 +77,7 @@ internal class ImportPlayServer(private val hosts: ImportHosts) {
         } catch (_: IOException) {
             return call.respond(HttpStatusCode.BadGateway)
         }
-        // The size of a picture in a Drive folder is known only now.
-        if (entry.type.contentType == "image" && size > MAX_IMAGE) return call.respond(HttpStatusCode.PayloadTooLarge)
+        if (entry.type.contentType == "image") return servePicture(entry, size)
         val range = call.request.headers[HttpHeaders.Range]?.let(RANGE::matchEntire)
         val start = range?.groupValues?.get(1)?.toLongOrNull() ?: 0
         val end = minOf(range?.groupValues?.get(2)?.toLongOrNull() ?: Long.MAX_VALUE, size - 1)
@@ -108,6 +109,20 @@ internal class ImportPlayServer(private val hosts: ImportHosts) {
                 }
             }
         }
+    }
+
+    /** A small file can still unpack to gigabytes, so the dimensions are checked too. */
+    private suspend fun RoutingContext.servePicture(entry: Entry, size: Long) {
+        // The size of a picture in a Drive folder is known only now.
+        if (size > MAX_IMAGE) return call.respond(HttpStatusCode.PayloadTooLarge)
+        val bytes = try {
+            withContext(Dispatchers.IO) { entry.file.open(0).use { it.readExactly(size.toInt()) } }
+        } catch (_: IOException) {
+            return call.respond(HttpStatusCode.BadGateway)
+        }
+        val pixels = ImageSize.pixels(bytes) ?: return call.respond(HttpStatusCode.UnsupportedMediaType)
+        if (pixels > MAX_PIXELS) return call.respond(HttpStatusCode.PayloadTooLarge)
+        call.respondBytes(bytes, entry.type)
     }
 
     private fun contentType(extension: String): ContentType = ContentType.parse(when (extension) {

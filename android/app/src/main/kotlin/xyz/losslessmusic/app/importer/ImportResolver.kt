@@ -23,7 +23,10 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
     private class Listing(val title: String, val files: List<Found>, val skipped: Int)
 
     /** Counts what could not be listed so a partial result is never shown as complete. */
-    private class Limits(var folders: Int = 0, var zips: Int = 0, var skipped: Int = 0)
+    private class Limits(var folders: Int = 0, var zips: Int = 0, var skipped: Int = 0) {
+        /** Shared by every folder and archive behind one link. */
+        var entries = RemoteZip.MAX_ENTRIES
+    }
 
     fun resolve(input: String): JSONObject {
         val link = ImportLink.parse(input)
@@ -113,13 +116,15 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
     }
 
     private fun single(name: String, spec: JSONObject, file: RemoteFile): Listing = when (extensionOf(name)) {
-        "zip" -> zip(name, spec, file)
+        "zip" -> zip(name, spec, file, Limits())
         in AUDIO -> Listing("", listOf(Found(segment(name), spec)), 0)
         else -> throw ImportException(ImportException.UNSUPPORTED, "Only .zip archives and audio files are supported")
     }
 
-    private fun zip(name: String, spec: JSONObject, file: RemoteFile): Listing {
-        val entries = RemoteZip.list(file).filter { !it.name.endsWith('/') }
+    private fun zip(name: String, spec: JSONObject, file: RemoteFile, limits: Limits): Listing {
+        val all = RemoteZip.list(file, maxEntries = limits.entries)
+        limits.entries -= all.size
+        val entries = all.filter { !it.name.endsWith('/') }
         val found = ArrayList<Found>()
         var locked = 0
         for (entry in entries) {
@@ -145,7 +150,11 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
     /** Adds a listed file; a .zip among them contributes its own songs. */
     private fun add(found: MutableList<Found>, path: String, spec: JSONObject, limits: Limits) {
         if (isMedia(path)) {
-            found += Found(path, spec)
+            if (limits.entries <= 0) limits.skipped++
+            else {
+                limits.entries--
+                found += Found(path, spec)
+            }
         } else if (extensionOf(path) == "zip") {
             if (limits.zips++ >= MAX_ZIPS) {
                 limits.skipped++
@@ -153,7 +162,7 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
             }
             try {
                 val folder = path.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
-                val inside = zip(path.substringAfterLast('/'), spec, hosts.remote(spec))
+                val inside = zip(path.substringAfterLast('/'), spec, hosts.remote(spec), limits)
                 limits.skipped += inside.skipped
                 found += inside.files.map { Found(folder + it.path, it.spec) }
             } catch (e: ImportException) {
@@ -188,6 +197,7 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
         val songs = allSongs.take(MAX_SONGS)
         if (songs.isEmpty()) throw ImportException(ImportException.EMPTY, "No audio files found")
         val images = files.filter { extensionOf(it.path) in IMAGE && contentSize(it.spec) <= ImportPlayServer.MAX_IMAGE }
+            .groupBy { it.path.substringBeforeLast('/', "") }
         val covers = HashMap<String, Found?>()
         val tracks = JSONArray()
         val albums = LinkedHashSet<String>()
@@ -219,11 +229,11 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
     private fun contentSize(spec: JSONObject) = spec.optJSONObject("zip")?.optLong("size") ?: spec.optLong("size", -1)
 
     /** The best picture beside the song, or beside the folder of its disc. */
-    private fun coverFor(songPath: String, images: List<Found>): Found? {
+    private fun coverFor(songPath: String, images: Map<String, List<Found>>): Found? {
         val folder = songPath.substringBeforeLast('/', "")
         val parent = folder.substringBeforeLast('/', "").takeIf { TrackNames.isDiscFolder(folder.substringAfterLast('/')) }
         return listOfNotNull(folder, parent).firstNotNullOfOrNull { place ->
-            images.filter { it.path.substringBeforeLast('/', "") == place }.minWithOrNull(compareBy({ image ->
+            images[place]?.minWithOrNull(compareBy({ image ->
                 val name = image.path.substringAfterLast('/').substringBeforeLast('.').lowercase()
                 COVER_NAMES.indexOfFirst { name.startsWith(it) }.let { if (it < 0) COVER_NAMES.size else it }
             }, { it.path }))
