@@ -799,7 +799,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       ));
     }
 
-    if (skippedDuplicate && ref.mounted) ref.invalidate(libraryProvider);
+    if (!ref.mounted) return false;
+    if (skippedDuplicate) ref.invalidate(libraryProvider);
 
     final gateRejected =
         queued.where((e) => !requests.any((r) => r['item_id'] == e.itemId) &&
