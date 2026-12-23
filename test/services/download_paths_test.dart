@@ -16,6 +16,17 @@ void main() {
     }
     expect(primaryArtist('Lil Nas X'), 'Lil Nas X');
   });
+  test('primaryArtist keeps group names that hold a comma', () {
+    for (final (value, expected) in [
+      ('Earth, Wind & Fire', 'Earth, Wind & Fire'),
+      ('Tyler, The Creator feat. Kali Uchis', 'Tyler, The Creator'),
+      ('Peter, Paul & Mary, B', 'Peter, Paul & Mary'),
+      ('Tyler, the Creators', 'Tyler'),
+      ('A, Earth, Wind & Fire', 'A'),
+    ]) {
+      expect(primaryArtist(value), expected, reason: value);
+    }
+  });
   test('folder artist rules select and filter album or track credits', () {
     const track = FolderMetadata(
       artist: 'Track, Guest',

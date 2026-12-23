@@ -85,8 +85,33 @@ final _primaryArtistSeparator = RegExp(
   caseSensitive: false,
 );
 
-String primaryArtist(String artists) =>
-    artists.split(_primaryArtistSeparator).first.trim();
+/// Group names whose own comma would otherwise be read as a credit separator.
+/// The comma-holding subset of the engine's `ARTIST_GROUP_NAMES`;
+/// artist_group_names_test.dart keeps them equal.
+const artistGroupNamesWithComma = [
+  'Blood, Sweat & Tears',
+  'Crosby, Stills & Nash',
+  'Crosby, Stills, Nash & Young',
+  'Earth, Wind & Fire',
+  'Emerson, Lake & Palmer',
+  'Peter, Paul and Mary',
+  'Peter, Paul & Mary',
+  'Tyler, the Creator',
+];
+
+String primaryArtist(String artists) {
+  final value = artists.trim();
+  final lower = value.toLowerCase();
+  for (final name in artistGroupNamesWithComma) {
+    if (!lower.startsWith(name.toLowerCase())) continue;
+    final rest = value.substring(name.length);
+    if (rest.isEmpty ||
+        _primaryArtistSeparator.matchAsPrefix(rest) != null) {
+      return value.substring(0, name.length);
+    }
+  }
+  return value.split(_primaryArtistSeparator).first.trim();
+}
 
 /// The metadata flag is independent of which artist supplies folder names.
 String? albumArtistForMetadata(String? artist, FolderRules rules) {

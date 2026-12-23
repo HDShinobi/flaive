@@ -6,7 +6,7 @@ void main() {
     test('matches the real device error string', () {
       expect(
         isRateLimitError(
-            'All providers failed. Last error: HTTP 429 for https://api.zarz.moe/v2/media'),
+            'All providers failed. qobuz-web reported HTTP 429 for https://api.zarz.moe/v2/media'),
         isTrue,
       );
     });

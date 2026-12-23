@@ -151,7 +151,11 @@ class QueueScreen extends ConsumerWidget {
       final onlySource = count == 1 && source != null && source.isNotEmpty
           ? sourceNames[source] ?? source
           : null;
-      if (e.errorType == 'not_found') {
+      // The engine files a rejected wrong-length file under not_found too, but
+      // "not found" would hide that a source did have the song.
+      final wrongLength =
+          error?.contains('Audio duration mismatch') ?? false;
+      if (e.errorType == 'not_found' && !wrongLength) {
         error = onlySource == null
             ? t.queueNotFoundOnSources(count)
             : t.queueNotFoundOnProvider(onlySource);

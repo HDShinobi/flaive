@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lossless_music_download/engine_version.dart';
 import 'package:lossless_music_download/l10n/app_localizations.dart';
 import 'package:lossless_music_download/models/installed_extension.dart';
 import 'package:lossless_music_download/models/store_extension.dart';
@@ -282,16 +283,16 @@ void main() {
         (tester) async {
       await pumpDiscoverTab(
         tester,
-        catalog: [_fakeStoreExt(minAppVersion: '5.5.2')],
+        catalog: [_fakeStoreExt(minAppVersion: '99.0.0')],
       );
-      expect(find.textContaining('Requires engine 5.5.2'), findsOneWidget);
+      expect(find.textContaining('Requires engine 99.0.0'), findsOneWidget);
       final button = tester.widget<TextButton>(
         find.widgetWithText(TextButton, 'Install'),
       );
       expect(button.onPressed, isNull);
     });
 
-    for (final minimum in ['5.5.1', '5.5.0', null]) {
+    for (final minimum in [kEngineVersion, '5.5.0', null]) {
       testWidgets('allows install with minimum engine $minimum', (tester) async {
         await pumpDiscoverTab(
           tester,
@@ -309,10 +310,10 @@ void main() {
         (tester) async {
       await pumpDiscoverTab(
         tester,
-        catalog: [_fakeStoreExt(version: '2.0.0', minAppVersion: '5.5.2')],
+        catalog: [_fakeStoreExt(version: '2.0.0', minAppVersion: '99.0.0')],
         installed: [_fakeInstalledExt(id: 'test-ext')],
       );
-      expect(find.textContaining('Requires engine 5.5.2'), findsOneWidget);
+      expect(find.textContaining('Requires engine 99.0.0'), findsOneWidget);
       expect(find.text('Update to v2.0.0'), findsNothing);
       expect(find.text('Installed'), findsOneWidget);
     });

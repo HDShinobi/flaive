@@ -158,7 +158,7 @@ void main() {
         itemId: 'dl_2',
         service: 'qobuz-web',
         verificationService: null,
-        error: 'All providers failed. Last error: HTTP 429 for https://api.zarz.moe',
+        error: 'All providers failed. qobuz-web reported HTTP 429 for https://api.zarz.moe',
         track: const Track(id: 'trk-2', name: 'B', artists: 'Y'),
       );
       r.coordinator.onGrantCompleted('qobuz-web', true, [verifyFail, rateLimited]);

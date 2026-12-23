@@ -15,6 +15,22 @@ class NonFlacTagPolicyTest {
         assertEquals("A", tags["ALBUMARTIST"])
         assertEquals("Rock / Pop", tags["GENRE"])
     }
+    @Test fun primaryArtistMatchesEngineGroupNames() {
+        for ((value, expected) in listOf(
+            "Simon & Garfunkel" to "Simon & Garfunkel",
+            "Earth, Wind & Fire feat. The Emotions" to "Earth, Wind & Fire",
+            "earth,wind & fire, B" to "earth,wind & fire",
+            "Crosby, Stills, Nash & Young" to "Crosby, Stills, Nash & Young",
+            "Crosby, Stills & Nash; B" to "Crosby, Stills & Nash",
+            "Above & Beyonders" to "Above",
+            "R&B Allstars, B" to "R&B Allstars",
+            "A & B" to "A",
+            "A\u00a0x\u00a0B" to "A",
+            "Lil Nas X" to "Lil Nas X",
+            ", B" to "B",
+            "" to "",
+        )) assertEquals(value, expected, PrimaryArtist.of(value))
+    }
     @Test fun customSeparatorsOnlySplitCommaAndSemicolon() {
         val r = JSONObject("""{"artist_name":"Earth & Fire, A; B","metadata_separators":{"artist":" / "}}""")
         assertEquals("Earth & Fire / A / B", NonFlacMetadataEmbedder.buildVorbisMetadata(r)["ARTIST"])

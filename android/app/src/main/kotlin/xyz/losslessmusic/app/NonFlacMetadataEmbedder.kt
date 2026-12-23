@@ -107,9 +107,7 @@ object NonFlacMetadataEmbedder {
         var value = request.optString(source, "")
         if (field in listOf("artist", "album_artist") &&
             request.optString("artist_tag_mode").trim().equals("primary", true)) {
-            value = value.trim().split(Regex(
-                "(?i)\\s*[,;&]\\s*|\\s+x\\s+|\\s+(?:feat(?:uring|ured|ure)?|ft|with)\\.?(?:\\s+|$)"
-            )).firstOrNull { it.trim().isNotEmpty() }?.trim() ?: value.trim()
+            value = PrimaryArtist.of(value)
         }
         val separator = separator(request, field)
         return if (separator.isEmpty()) value else

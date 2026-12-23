@@ -23,6 +23,9 @@ class _FailedQueue extends DownloadQueueController {
       ('one', 1, 'not_found', 'No match'),
       ('three', 3, 'not_found', 'No match'),
       ('network', 1, 'network', 'Connection failed'),
+      ('length', 2, 'not_found',
+          'All providers failed. qobuz reported Audio duration mismatch: '
+          'expected 200s, received 30s'),
     ])
       DownloadEntry(
         track: Track(id: id, name: 'Song $id', artists: 'Artist'),
@@ -66,6 +69,7 @@ void main() {
     expect(find.textContaining('Not found on Qobuz Studio'), findsOneWidget);
     expect(find.textContaining('Not found on 3 sources'), findsOneWidget);
     expect(find.textContaining('Connection failed · Tried Qobuz Studio'), findsOneWidget);
+    expect(find.textContaining('expected 200s, received 30s · Tried 2 sources'), findsOneWidget);
   });
 
   testWidgets('empty queue disables pause and opens the Search branch', (

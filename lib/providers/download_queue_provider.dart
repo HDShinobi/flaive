@@ -1564,8 +1564,8 @@ final downloadQueueProvider =
 );
 
 /// True when [err] is an API rate-limit (HTTP 429 / "rate limit" / "too many
-/// requests"). The backend surfaces these as e.g. "All providers failed. Last
-/// error: HTTP 429 for https://api.zarz.moe/...".
+/// requests"). The backend surfaces these as e.g. "All providers failed. qobuz-web
+/// reported HTTP 429 for https://api.zarz.moe/...".
 bool isRateLimitError(String? err) {
   if (err == null) return false;
   final l = err.toLowerCase();

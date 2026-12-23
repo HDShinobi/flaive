@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lossless_music_download/engine_version.dart';
 import 'package:lossless_music_download/models/installed_extension.dart';
 import 'package:lossless_music_download/models/store_extension.dart';
 import 'package:lossless_music_download/providers/extension_updates_provider.dart';
@@ -60,13 +61,13 @@ void main() {
       expect(
         computeExtensionUpdates(
           [_installed('qobuz', '1.0.0')],
-          [_store('qobuz', '1.1.0', minApp: '5.5.2')],
+          [_store('qobuz', '1.1.0', minApp: '99.0.0')],
         ),
         isEmpty,
       );
     });
 
-    for (final minimum in ['5.5.1', '5.5.0', null]) {
+    for (final minimum in [kEngineVersion, '5.5.0', null]) {
       test('allows updates with minimum engine $minimum', () {
         final updates = computeExtensionUpdates(
           [_installed('qobuz', '1.0.0')],
