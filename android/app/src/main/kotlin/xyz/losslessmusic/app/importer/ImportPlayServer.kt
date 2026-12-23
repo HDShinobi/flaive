@@ -27,9 +27,11 @@ import java.security.SecureRandom
  * decrypting. Reachable from this phone only, under an unguessable path.
  */
 internal class ImportPlayServer(private val hosts: ImportHosts) {
-    private companion object {
-        const val MAX_FILES = 5_000
-        val RANGE = Regex("""bytes=(\d+)-(\d*)""")
+    companion object {
+        /** Pictures are decoded in memory, so larger ones are not served. */
+        const val MAX_IMAGE = 10L * 1024 * 1024
+        private const val MAX_FILES = 5_000
+        private val RANGE = Regex("""bytes=(\d+)-(\d*)""")
     }
 
     private class Entry(val file: ImportFile, val type: ContentType)
@@ -73,6 +75,8 @@ internal class ImportPlayServer(private val hosts: ImportHosts) {
         } catch (_: IOException) {
             return call.respond(HttpStatusCode.BadGateway)
         }
+        // The size of a picture in a Drive folder is known only now.
+        if (entry.type.contentType == "image" && size > MAX_IMAGE) return call.respond(HttpStatusCode.PayloadTooLarge)
         val range = call.request.headers[HttpHeaders.Range]?.let(RANGE::matchEntire)
         val start = range?.groupValues?.get(1)?.toLongOrNull() ?: 0
         val end = minOf(range?.groupValues?.get(2)?.toLongOrNull() ?: Long.MAX_VALUE, size - 1)

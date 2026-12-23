@@ -253,6 +253,7 @@ class AlbumScreen extends ConsumerWidget {
     final choice = await showDownloadSheet(
       context,
       track: tracks.first,
+      batch: tracks,
       sources: sources,
     );
     if (!context.mounted || choice == null) return;

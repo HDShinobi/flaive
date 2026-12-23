@@ -95,13 +95,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
     // Quick enqueue: first enabled download source, hires quality.
     final queue = ref.read(downloadQueueProvider.notifier);
-    final sources =
+    final sources = downloadSourcesFor([track],
         ref
             .read(extensionsProvider)
             .value
             ?.where((e) => e.enabled && e.hasDownloadProvider)
             .toList() ??
-        [];
+        []);
     await showDownloadAdmission(context, queue.enqueue(
       track,
       service: sources.isNotEmpty ? sources.first.id : null,
@@ -154,6 +154,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final choice = await showDownloadSheet(
       context,
       track: selected.first,
+      batch: selected,
       sources: sources,
     );
     if (!mounted) return;

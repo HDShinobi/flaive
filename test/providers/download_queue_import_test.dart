@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lossless_music_download/models/download_request.dart';
+import 'package:lossless_music_download/models/installed_extension.dart';
 import 'package:lossless_music_download/models/track.dart';
 import 'package:lossless_music_download/providers/download_dir_provider.dart';
 import 'package:lossless_music_download/providers/download_queue_provider.dart';
 import 'package:lossless_music_download/providers/extensions_provider.dart';
 import 'package:lossless_music_download/services/backend_bridge.dart';
 import 'package:lossless_music_download/services/native_download_worker.dart';
+import 'package:lossless_music_download/widgets/download_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Bridge extends BackendBridge {
@@ -55,6 +57,16 @@ class _Worker extends NativeDownloadWorker {
   Future<void> stop() async {}
 }
 
+class _Extensions extends ExtensionsController {
+  _Extensions(this.ids);
+  final List<String> ids;
+  @override
+  Future<List<InstalledExtension>> build() async => [
+    for (final id in ids)
+      InstalledExtension.fromJson({'id': id, 'enabled': true, 'has_download_provider': true}),
+  ];
+}
+
 final _song = Track.fromJson({
   'id': 'import-abc', 'name': 'Bài', 'artists': '', 'album_name': 'Album X',
   'import_source': {
@@ -67,12 +79,13 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  (ProviderContainer, _Bridge) container(_Worker worker) {
+  (ProviderContainer, _Bridge) container(_Worker worker, [List<String> providers = const []]) {
     final bridge = _Bridge();
     final c = ProviderContainer(overrides: [
       backendBridgeProvider.overrideWithValue(bridge),
       downloadDirPathProvider.overrideWithValue(Future.value('/music')),
       nativeDownloadWorkerProvider.overrideWithValue(worker),
+      extensionsProvider.overrideWith(() => _Extensions(providers)),
     ]);
     addTearDown(c.dispose);
     return (c, bridge);
@@ -127,5 +140,31 @@ void main() {
     await c.read(downloadQueueProvider.notifier).enqueue(_song, bypassDuplicateCheck: true);
     expect((await settle(c)).status, 'failed');
     expect(bridge.engineDownloads, 0);
+  });
+
+  test('Archive.org serves its own recordings and nothing else', () async {
+    for (final (source, chosen, order, expected) in [
+      ('archive-org', 'amazon', ['amazon', 'archive-org'], 'archive-org'),
+      ('archive-org', null, ['amazon', 'archive-org'], 'archive-org'),
+      ('spotify', null, ['archive-org', 'amazon'], 'amazon'),
+      ('spotify', 'amazon', ['archive-org', 'amazon'], 'amazon'),
+    ]) {
+      final worker = _Worker();
+      final (c, _) = container(worker, order);
+      await c.read(extensionsProvider.future);
+      await c.read(downloadQueueProvider.notifier).enqueue(
+          Track(id: 'tape/a.flac', name: 'Live', artists: 'Band', source: source),
+          service: chosen, quality: 'HIGH', bypassDuplicateCheck: true);
+      await settle(c);
+      expect(worker.requests.single['service'], expected, reason: '$source $chosen $order');
+      expect(worker.requests.single['spotify_id'], 'tape/a.flac');
+      expect(worker.requests.single['quality'], 'HIGH');
+    }
+    InstalledExtension ext(String id) => InstalledExtension.fromJson({'id': id});
+    final all = [ext('amazon'), ext('archive-org')];
+    const own = Track(id: 'a', name: 'a', artists: '', source: 'archive-org');
+    const other = Track(id: 'b', name: 'b', artists: '');
+    expect(downloadSourcesFor([own], all).single.id, 'archive-org');
+    expect(downloadSourcesFor([own, other], all).single.id, 'amazon');
   });
 }

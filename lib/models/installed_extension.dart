@@ -60,6 +60,9 @@ class ExtensionSetting {
       );
 }
 
+/// Id of our Archive.org extension.
+const kArchiveExtensionId = 'archive-org';
+
 class InstalledExtension {
   final String id, name, version, displayName, description, status;
   final String? iconPath;

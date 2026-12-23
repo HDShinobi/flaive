@@ -296,7 +296,7 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
         [];
     if (!context.mounted) return;
     final choice =
-        await showDownloadSheet(context, track: tracks.first, sources: sources);
+        await showDownloadSheet(context, track: tracks.first, batch: tracks, sources: sources);
     if (!context.mounted || choice == null) return;
     final result = await queue.enqueueBatch(tracks,
       service: choice.sourceId, quality: choice.quality);

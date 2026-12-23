@@ -680,6 +680,18 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         ref.read(backendBridgeProvider).getProviderMetadata,
       );
 
+  /// The provider to ask first. Archive.org holds its own recordings only, so
+  /// it is always the one for them and never a default for anything else.
+  String? _serviceFor(DownloadEntry entry, List<String> providers) {
+    if (entry.track.source == kArchiveExtensionId &&
+        providers.contains(kArchiveExtensionId)) {
+      return kArchiveExtensionId;
+    }
+    final chosen = entry.service;
+    if (chosen != null && chosen.isNotEmpty) return chosen;
+    return providers.where((id) => id != kArchiveExtensionId).firstOrNull;
+  }
+
   /// A song from a pasted link: the worker fetches that exact file and keeps
   /// its tags and name, so none of the provider or tagging fields apply.
   Map<String, dynamic> _buildImportRequestJson(DownloadEntry entry, String dir) => {
@@ -727,9 +739,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       }
     } catch (_) {}
 
-    final resolvedService = (entry.service != null && entry.service!.isNotEmpty)
-        ? entry.service
-        : (dlProviders.isNotEmpty ? dlProviders.first : null);
+    final resolvedService = _serviceFor(entry, dlProviders);
 
     String? spotifyId = entry.track.id.isEmpty ? null : entry.track.id;
     String? qobuzId;
@@ -1026,10 +1036,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
 
       if (await _skipIndexedDuplicate(next, target.dir)) throw _DuplicateSkipped();
 
-      final resolvedService =
-          (next.service != null && next.service!.isNotEmpty)
-              ? next.service
-              : (dlProviders.isNotEmpty ? dlProviders.first : null);
+      final resolvedService = _serviceFor(next, dlProviders);
 
       String? spotifyId = next.track.id.isEmpty ? null : next.track.id;
       String? qobuzId;

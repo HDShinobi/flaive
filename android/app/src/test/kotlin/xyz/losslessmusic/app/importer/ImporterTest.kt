@@ -296,6 +296,17 @@ class ImporterTest {
         assertEquals("Café", tracks(resolve(driveLink("legacy-zip-01"))).single().getString("name"))
     }
 
+    @Test fun `limits the number of entries and the size of pictures`() {
+        val many = ByteArrayOutputStream()
+        ZipOutputStream(many).use { zip -> repeat(50_001) { zip.putNextEntry(ZipEntry("$it.mp3")); zip.closeEntry() } }
+        driveFiles["many-files-01"] = Hosted("many.zip", many.toByteArray())
+        assertEquals(ImportException.UNSUPPORTED, failure(driveLink("many-files-01")))
+
+        driveFiles["huge-image-01"] = Hosted("cover.jpg", ByteArray(ImportPlayServer.MAX_IMAGE.toInt() + 1))
+        val image = JSONObject().put("type", "drive").put("id", "huge-image-01")
+        assertEquals(413, play(player.urlFor(image, "jpg")).responseCode)
+    }
+
     @Test fun `hostile entry names cannot leave the download folder`() {
         driveFiles["evil-file-001"] = Hosted("evil.zip", zip(
             Triple("../../outside.mp3", song(10), true), Triple("/abs/..\\..\\x.mp3", song(11), true)))

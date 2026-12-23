@@ -73,19 +73,32 @@ class _QualityOption {
   final String value;
 }
 
+/// The sources that can deliver [tracks]. Archive.org holds its own recordings
+/// only: it is the one choice for them and no choice for anything else.
+List<InstalledExtension> downloadSourcesFor(
+  Iterable<Track> tracks,
+  List<InstalledExtension> sources,
+) {
+  final own = tracks.every((e) => e.source == kArchiveExtensionId);
+  return sources.where((e) => (e.id == kArchiveExtensionId) == own).toList();
+}
+
 /// Shows the bottom-sheet and returns a [DownloadChoice] or null (cancelled).
+/// [batch] is every song the choice applies to, when there is more than [track].
 Future<DownloadChoice?> showDownloadSheet(
   BuildContext context, {
   required Track track,
   required List<InstalledExtension> sources,
+  List<Track>? batch,
 }) {
+  final usable = downloadSourcesFor(batch ?? [track], sources);
   return showModalBottomSheet<DownloadChoice>(
     context: context,
     isScrollControlled: true,
     // Short viewports (old/low-res phones, DAPs, landscape) must not push the
     // sheet under the status bar.
     useSafeArea: true,
-    builder: (_) => _DownloadSheet(track: track, sources: sources),
+    builder: (_) => _DownloadSheet(track: track, sources: usable),
   );
 }
 
@@ -136,6 +149,16 @@ class _DownloadSheetState extends State<_DownloadSheet> {
           .toList();
     }
     return _kQualityOptions;
+  }
+
+  /// Our own extension's qualities, in the app's language.
+  String _qualityLabel(AppLocalizations t, _QualityOption option) {
+    if (_selectedSourceId != kArchiveExtensionId) return option.label;
+    return switch (option.value) {
+      'HIGH' => t.archiveQualityHigh,
+      'LIGHT' => t.archiveQualityLight,
+      _ => option.label,
+    };
   }
 
   void _selectSource(String id) {
@@ -287,7 +310,7 @@ class _DownloadSheetState extends State<_DownloadSheet> {
                             contentPadding: EdgeInsets.zero,
                             dense: true,
                             title: Text(
-                              opt.label,
+                              _qualityLabel(t, opt),
                               style:
                                   tt.bodyMedium?.copyWith(color: cs.onSurface),
                             ),

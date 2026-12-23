@@ -760,6 +760,8 @@
   "serverHelpDlna": "TVs and speakers connect via DLNA.",
   "verdictCutoff": "Cutoff {value}",
   "@verdictCutoff": {"placeholders": {"value": {"type": "String"}}},
+  "archiveQualityHigh": "High",
+  "archiveQualityLight": "Light",
   "importTitle": "Import from link",
   "importHint": "Link or 1234-5678 code",
   "importPaste": "Paste and open",

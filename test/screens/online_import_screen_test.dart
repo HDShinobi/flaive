@@ -67,6 +67,11 @@ const _archive = InstalledExtension(
   version: '1.0.0', description: '', status: 'active', enabled: true,
   types: ['download'], permissions: [], hasMetadataProvider: true,
   hasDownloadProvider: true, hasLyricsProvider: false,
+  qualityOptions: [
+    ExtensionQualityOption(id: 'LOSSLESS', label: 'Lossless', description: ''),
+    ExtensionQualityOption(id: 'HIGH', label: 'High', description: ''),
+    ExtensionQualityOption(id: 'LIGHT', label: 'Light', description: ''),
+  ],
 );
 
 Map<String, dynamic> _song(int n) => {
@@ -168,5 +173,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(queue.added, isEmpty); // asks for a quality first
     expect(find.text('Archive.org'), findsOneWidget);
+    for (final label in ['Lossless', 'Cao', 'Nhẹ']) {
+      expect(find.text(label), findsOneWidget);
+    }
   });
 }

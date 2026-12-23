@@ -28,6 +28,7 @@ internal object RemoteZip {
     private const val END_SIZE = 22
     private const val MAX_COMMENT = 0xFFFF
     private const val MAX_DIRECTORY = 32L * 1024 * 1024
+    private const val MAX_ENTRIES = 50_000
     private const val END_SIGNATURE = 0x06054b50
     private const val END64_SIGNATURE = 0x06064b50
     private const val LOCATOR64_SIGNATURE = 0x07064b50
@@ -86,6 +87,9 @@ internal object RemoteZip {
         var at = 0
         while (at + 46 <= directory.limit() && entries.size < count) {
             if (directory.getInt(at) != ENTRY_SIGNATURE) throw corrupt("Damaged .zip index")
+            if (entries.size >= MAX_ENTRIES) {
+                throw ImportException(ImportException.UNSUPPORTED, "This .zip holds too many files")
+            }
             val flags = uint16(directory, at + 8)
             var compressed = uint32(directory, at + 20)
             var size = uint32(directory, at + 24)

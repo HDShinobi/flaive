@@ -718,6 +718,8 @@
   "serverHelpDlna": "TV và loa kết nối qua DLNA.",
   "verdictCutoff": "Ngưỡng cắt {value}",
   "@verdictCutoff": {"placeholders": {"value": {"type": "String"}}},
+  "archiveQualityHigh": "Cao",
+  "archiveQualityLight": "Nhẹ",
   "importTitle": "Nhập từ link",
   "importHint": "Link hoặc mã 1234-5678",
   "importPaste": "Dán và mở",

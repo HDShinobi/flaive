@@ -81,6 +81,7 @@ test("stream-only items are never downloaded", () => {
   const { extension, downloads } = load({ collection: ["GratefulDead", "stream_only"] });
   assert.equal(extension.download("tape/cd1/01 A.flac", "HIGH", "/m/a", null).success, false);
   assert.equal(downloads.length, 0);
+  assert.match(extension.getTrack("tape/cd1/01 A.flac").audio_quality, /^FLAC · stream only$/);
 });
 
 test("links resolve to a track or an album", () => {

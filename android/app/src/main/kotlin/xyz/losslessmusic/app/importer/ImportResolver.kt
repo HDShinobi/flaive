@@ -9,7 +9,7 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
         private const val MAX_DEPTH = 5
         private const val MAX_FOLDERS = 100
         private const val MAX_ZIPS = 50
-        private const val MAX_COVER = 10L * 1024 * 1024
+        private const val MAX_SONGS = 4_000
         private val AUDIO = setOf("flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "aif", "aiff", "ape", "wv", "dsf", "dff")
         private val PLAYABLE = setOf("flac", "mp3", "m4a", "aac", "ogg", "opus", "wav")
         private val IMAGE = setOf("jpg", "jpeg", "png")
@@ -183,10 +183,11 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
 
     private fun describe(listing: Listing): JSONObject {
         val files = rooted(listing.files, listing.title)
-        val songs = files.filter { extensionOf(it.path) in AUDIO }
+        val allSongs = files.filter { extensionOf(it.path) in AUDIO }
             .sortedWith(compareBy(TrackNames.naturalOrder) { it.path })
+        val songs = allSongs.take(MAX_SONGS)
         if (songs.isEmpty()) throw ImportException(ImportException.EMPTY, "No audio files found")
-        val images = files.filter { extensionOf(it.path) in IMAGE && contentSize(it.spec) <= MAX_COVER }
+        val images = files.filter { extensionOf(it.path) in IMAGE && contentSize(it.spec) <= ImportPlayServer.MAX_IMAGE }
         val covers = HashMap<String, Found?>()
         val tracks = JSONArray()
         val albums = LinkedHashSet<String>()
@@ -212,7 +213,7 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
             .put("title", albums.singleOrNull() ?: listing.title.ifBlank { null } ?: songs.first().path)
             .put("tracks", tracks)
             .put("cover_url", cover?.let { playUrl(it.spec, extensionOf(it.path)) })
-            .put("skipped", listing.skipped)
+            .put("skipped", listing.skipped + allSongs.size - songs.size)
     }
 
     private fun contentSize(spec: JSONObject) = spec.optJSONObject("zip")?.optLong("size") ?: spec.optLong("size", -1)

@@ -2774,6 +2774,18 @@ abstract class AppLocalizations {
   /// **'Cutoff {value}'**
   String verdictCutoff(String value);
 
+  /// No description provided for @archiveQualityHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get archiveQualityHigh;
+
+  /// No description provided for @archiveQualityLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get archiveQualityLight;
+
   /// No description provided for @importTitle.
   ///
   /// In en, this message translates to:

@@ -1482,6 +1482,12 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
+  String get archiveQualityHigh => 'Cao';
+
+  @override
+  String get archiveQualityLight => 'Nhẹ';
+
+  @override
   String get importTitle => 'Nhập từ link';
 
   @override

@@ -1,11 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/installed_extension.dart';
 import '../models/track.dart';
 import 'extensions_provider.dart';
 import 'search_provider.dart';
-
-/// Id of our Archive.org extension, which handles archive.org links.
-const kArchiveExtensionId = 'archive-org';
 
 /// The songs found behind a pasted link or code.
 class OnlineImport {

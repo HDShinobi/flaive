@@ -1498,6 +1498,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get archiveQualityHigh => 'High';
+
+  @override
+  String get archiveQualityLight => 'Light';
+
+  @override
   String get importTitle => 'Import from link';
 
   @override

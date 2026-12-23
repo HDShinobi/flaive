@@ -161,8 +161,9 @@ function toTrack(item, group, index) {
     cover_url: cover,
     images: cover,
     preview_url: HOST + "/download/" + item.identifier + "/" + encodePath(rankVariants(group.playable, "HIGH")[0].name),
-    audio_quality: losslessRank(best) ? extOf(best).toUpperCase().replace("M4A", "ALAC")
-      : extOf(best).toUpperCase() + (bitrate(best) ? " " + Math.round(bitrate(best)) + "k" : ""),
+    audio_quality: (losslessRank(best) ? extOf(best).toUpperCase().replace("M4A", "ALAC")
+      : extOf(best).toUpperCase() + (bitrate(best) ? " " + Math.round(bitrate(best)) + "k" : "")) +
+      (item.streamOnly ? " · stream only" : ""),
     item_type: "track",
     provider_id: ID
   };
@@ -221,17 +222,20 @@ function findItems(query, limit) {
 
 function matchingTracks(docs, query, limit) {
   const wanted = words(query);
-  const out = [];
+  const downloadable = [];
+  const streamOnly = [];
   for (const doc of docs.slice(0, SEARCH_OPENED)) {
-    if (out.length >= limit) break;
+    if (downloadable.length >= limit) break;
     let item;
     try { item = loadItem(doc.identifier); } catch (error) { continue; }
     item.groups.forEach((group, index) => {
       const track = toTrack(item, group, index);
-      if (containsAll(wanted, track.name + " " + track.artists + " " + track.album_name)) out.push(track);
+      if (containsAll(wanted, track.name + " " + track.artists + " " + track.album_name)) {
+        (item.streamOnly ? streamOnly : downloadable).push(track);
+      }
     });
   }
-  return out.slice(0, limit);
+  return downloadable.concat(streamOnly).slice(0, limit);
 }
 
 function searchTracks(query, limit) {

@@ -71,11 +71,12 @@ class _OnlineImportScreenState extends ConsumerState<OnlineImportScreen> {
     if (tracks.first.importSource == null) {
       // Archive.org offers several qualities per song.
       final sources = (ref.read(extensionsProvider).value ?? const [])
-          .where((e) => e.enabled && e.id == tracks.first.source)
+          .where((e) => e.enabled && e.hasDownloadProvider)
           .toList();
       final choice = await showDownloadSheet(
         context,
         track: tracks.first,
+        batch: tracks,
         sources: sources,
       );
       if (choice == null || !mounted) return;
