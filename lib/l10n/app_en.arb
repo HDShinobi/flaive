@@ -766,7 +766,7 @@
   "importTitle": "Import from link",
   "importHint": "Link or 1234-5678 code",
   "importPaste": "Paste and open",
-  "importHelp": "Paste a Google Drive, transfer.it or Archive.org link, or a Downcode code. Songs inside a .zip are listed without downloading the whole file.",
+  "importHelp": "Paste a Google Drive, transfer.it or Archive.org link, or a Downcode code. Songs inside a .zip or .rar are listed without downloading the whole file.",
   "importLoading": "Reading the song list...",
   "importDownloadAll": "Download all",
   "importSelectAll": "Select all",

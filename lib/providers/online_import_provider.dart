@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/installed_extension.dart';
 import '../models/track.dart';
+import '../utils/import_link.dart';
 import 'extensions_provider.dart';
 import 'search_provider.dart';
 
@@ -48,7 +49,9 @@ class OnlineImportNotifier extends AsyncNotifier<OnlineImport?> {
   }
 
   Future<OnlineImport> _resolve(String text) async {
-    final answer = await ref.read(backendBridgeProvider).resolveImport(text);
+    final answer = await ref
+        .read(backendBridgeProvider)
+        .resolveImport(firstWebLink(text) ?? text);
     final code = answer['error_code']?.toString();
     if (code != null) {
       throw OnlineImportFailure(code, answer['error']?.toString());

@@ -1502,7 +1502,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get importHelp =>
-      'Dán link Google Drive, transfer.it, Archive.org hoặc mã Downcode. Bài hát trong file .zip được liệt kê mà không cần tải cả file.';
+      'Dán link Google Drive, transfer.it, Archive.org hoặc mã Downcode. Bài hát trong file .zip hoặc .rar được liệt kê mà không cần tải cả file.';
 
   @override
   String get importLoading => 'Đang đọc danh sách bài...';

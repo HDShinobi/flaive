@@ -144,7 +144,8 @@ class _MainShellState extends ConsumerState<MainShell> {
     ));
   }
 
-  Future<void> _handleSharedUrl(String url) async {
+  Future<void> _handleSharedUrl(String shared) async {
+    final url = firstWebLink(shared) ?? shared;
     widget.shell.goBranch(0, initialLocation: widget.shell.currentIndex == 0);
     if (!context.mounted) return;
     if (isImportInput(url)) {

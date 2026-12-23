@@ -3,8 +3,31 @@ import '../l10n/app_localizations.dart';
 final _url = RegExp(r'''https?://[^\s"'<>]+''', caseSensitive: false);
 final _code = RegExp(r'^\d{4}-\d{4}$');
 
-/// The first web address in [text], or null.
-String? firstWebLink(String text) => _url.firstMatch(text)?.group(0);
+/// Pages that only pass on to the address in one of their parameters.
+const _wrappers = {
+  'l.facebook.com': 'u',
+  'lm.facebook.com': 'u',
+  'l.instagram.com': 'u',
+  'l.messenger.com': 'u',
+  'www.google.com': 'q',
+};
+
+/// The first web address in [text], or null. An address copied from Facebook
+/// or a Google result is replaced by the one it leads to.
+String? firstWebLink(String text) {
+  final link = _url.firstMatch(text)?.group(0);
+  final uri = link == null ? null : Uri.tryParse(link);
+  final parameter = _wrappers[uri?.host.toLowerCase()];
+  if (parameter == null || parameter == 'q' && uri!.path != '/url') {
+    return link;
+  }
+  try {
+    final target = uri!.queryParameters[parameter];
+    return target == null ? link : _url.matchAsPrefix(target)?.group(0) ?? link;
+  } on FormatException {
+    return link; // badly encoded
+  }
+}
 
 /// Whether [text] should open the link import screen instead of a search:
 /// a Google Drive, transfer.it or Downcode link, or a Downcode code written

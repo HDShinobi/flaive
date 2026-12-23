@@ -2813,7 +2813,7 @@ abstract class AppLocalizations {
   /// No description provided for @importHelp.
   ///
   /// In en, this message translates to:
-  /// **'Paste a Google Drive, transfer.it or Archive.org link, or a Downcode code. Songs inside a .zip are listed without downloading the whole file.'**
+  /// **'Paste a Google Drive, transfer.it or Archive.org link, or a Downcode code. Songs inside a .zip or .rar are listed without downloading the whole file.'**
   String get importHelp;
 
   /// No description provided for @importLoading.
