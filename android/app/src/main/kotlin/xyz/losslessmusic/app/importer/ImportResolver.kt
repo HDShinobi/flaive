@@ -27,6 +27,9 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
     private class Limits(var folders: Int = 0, var zips: Int = 0, var skipped: Int = 0) {
         /** Shared by every folder and archive behind one link. */
         var entries = RemoteZip.MAX_ENTRIES
+
+        /** Letters in the names of those entries, which stay in memory. */
+        var names = 32 * 1024 * 1024L
     }
 
     fun resolve(input: String): JSONObject {
@@ -126,6 +129,8 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
         val all = if (extensionOf(name) == "rar") RemoteRar.list(file, maxEntries = limits.entries)
             else RemoteZip.list(file, maxEntries = limits.entries)
         limits.entries -= all.size
+        limits.names -= all.sumOf { it.name.length.toLong() }
+        if (limits.names < 0) throw ImportException(ImportException.UNSUPPORTED, "This link holds too many files")
         val entries = all.filter { !it.name.endsWith('/') }
         val found = ArrayList<Found>()
         var locked = 0

@@ -12,6 +12,9 @@ internal object RemoteRar {
     private const val UNSUPPORTED_METHOD = -1
     private const val WINDOW = 64 * 1024
     private const val MAX_HEADER = 2 * 1024 * 1024
+    private const val MAX_NAME = 0xFFFF
+    /** All headers of one archive together. */
+    private const val MAX_HEADERS = 32L * 1024 * 1024
     private const val MAX_QUICK_OPEN = 16L * 1024 * 1024
     /** Files larger than the window cost one request each. */
     private const val MAX_REQUESTS = 400
@@ -36,9 +39,12 @@ internal object RemoteRar {
     private fun list5(source: Source, maxEntries: Int): List<ZipEntryInfo> {
         val entries = ArrayList<ZipEntryInfo>()
         var copies = emptyMap<Long, ByteArray>()
+        var headers = 0L
         var at = SIGNATURE5.size.toLong()
         while (at < source.size) {
             val header = copies[at] ?: header5(source, at)
+            headers += header.size
+            if (headers > MAX_HEADERS) throw tooMany()
             val total = header.size
             val fields = Fields(header, 4)
             val length = fields.number()
@@ -82,11 +88,9 @@ internal object RemoteRar {
             val extra = Fields(header, extraStart)
             var block = 0L
             while (extra.at < header.size) {
-                val length = extra.number()
-                val next = extra.at + length
-                if (length < 1 || next > header.size) return emptyMap()
+                val next = extra.end()
                 if (extra.number() == 1L && extra.number() and 1L != 0L) block = main + extra.number()
-                extra.at = next.toInt()
+                extra.at = next
             }
             if (block <= main || block >= source.size) return emptyMap()
 
@@ -102,13 +106,12 @@ internal object RemoteRar {
             val data = Fields(source.read(block + service.size, size.toInt()), 0)
             while (data.at < size) {
                 data.skip(4) // checksum; every copied header carries its own
-                val end = data.number().let { data.at + it }
+                val end = data.end()
                 data.number() // flags
                 val offset = block - data.number()
                 val copy = data.bytes(data.number())
                 if (copy.size > 5 && intact(copy)) copies[offset] = copy
-                if (end < data.at || end > size) break
-                data.at = end.toInt()
+                data.at = end
             }
         } catch (e: ImportException) {
             if (e.transient || e.code == ImportException.CANCELLED) throw e
@@ -126,16 +129,14 @@ internal object RemoteRar {
         val crc = if (fileFlags and 0x04 != 0) uint32(header, fields.skip(4)) else null
         val method = (fields.number() shr 7).toInt() and 7
         fields.number() // operating system
-        val name = String(fields.bytes(fields.number()), Charsets.UTF_8)
+        val name = String(fields.bytes(fields.number().also { if (it > MAX_NAME) throw corrupt() }), Charsets.UTF_8)
 
         var encrypted = false
         val extra = Fields(header, extraStart)
         while (extra.at < header.size) {
-            val length = extra.number()
-            val next = extra.at + length
-            if (length < 1 || next > header.size) throw corrupt()
+            val next = extra.end()
             if (extra.number() == 1L) encrypted = true
-            extra.at = next.toInt()
+            extra.at = next
         }
         val split = flags and 0x18 != 0
         val stored = method == 0 && !split && fileFlags and 0x08 == 0 && size == packed
@@ -146,6 +147,7 @@ internal object RemoteRar {
 
     private fun list4(source: Source, maxEntries: Int): List<ZipEntryInfo> {
         val entries = ArrayList<ZipEntryInfo>()
+        var headers = 0L
         var at = SIGNATURE4.size.toLong()
         while (at + 7 <= source.size) {
             val start = source.read(at, 7)
@@ -154,6 +156,8 @@ internal object RemoteRar {
             val length = uint16(start, 5)
             if (type !in 0x72..0x7B || length < 7) throw corrupt()
             val header = source.read(at, length)
+            headers += length
+            if (headers > MAX_HEADERS) throw tooMany()
             var packed = if (type == 0x74 || flags and 0x8000 != 0) uint32(header, 7) else 0
             if (type == 0x73 && flags and 0x80 != 0) {
                 throw ImportException(ImportException.UNSUPPORTED, "This .rar needs a password")
@@ -223,7 +227,7 @@ internal object RemoteRar {
         if (stored) ZipEntryInfo.STORED else UNSUPPORTED_METHOD, crc, encrypted, atData = true)
 
     private fun room(entries: List<ZipEntryInfo>, maxEntries: Int) {
-        if (entries.size >= maxEntries) throw ImportException(ImportException.UNSUPPORTED, "This .rar holds too many files")
+        if (entries.size >= maxEntries) throw tooMany()
     }
 
     /** Reads through one window, so neighbouring headers share a request. */
@@ -238,9 +242,7 @@ internal object RemoteRar {
         fun read(at: Long, length: Int): ByteArray {
             if (at < 0 || length < 0 || length > size - at) throw corrupt()
             if (at < start || at + length > start + window.size) {
-                if (++requests > MAX_REQUESTS) {
-                    throw ImportException(ImportException.UNSUPPORTED, "This .rar holds too many files")
-                }
+                if (++requests > MAX_REQUESTS) throw tooMany()
                 val count = minOf(maxOf(length, WINDOW).toLong(), size - at).toInt()
                 window = file.open(at, count.toLong(), cancel).use { it.readExactly(count) }
                 start = at
@@ -262,6 +264,14 @@ internal object RemoteRar {
             throw corrupt()
         }
 
+        /** Reads the length of a record and gives where it ends, always ahead of here. */
+        fun end(): Int {
+            val length = number()
+            // Compared without adding: a huge length would wrap around.
+            if (length < 1 || length > data.size - at) throw corrupt()
+            return at + length.toInt()
+        }
+
         fun skip(count: Int): Int = at.also { at += count }
 
         fun bytes(length: Long): ByteArray {
@@ -274,5 +284,6 @@ internal object RemoteRar {
     private fun uint16(data: ByteArray, at: Int) = u8(data, at) or (u8(data, at + 1) shl 8)
     private fun uint32(data: ByteArray, at: Int) =
         ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).getInt(at).toLong() and 0xFFFFFFFFL
+    private fun tooMany() = ImportException(ImportException.UNSUPPORTED, "This .rar holds too many files")
     private fun corrupt() = ImportException(ImportException.CORRUPT, "Damaged .rar file")
 }

@@ -94,6 +94,22 @@ class RemoteRarTest {
         assertEquals(ImportException.CORRUPT, code(rar5(block5(3, 2, number(-1L ushr 2)))))
     }
 
+    @Test(timeout = 20_000) fun `RAR 5 survives lengths and names made to exhaust it`() {
+        fun code(bytes: ByteArray) =
+            assertThrows(ImportException::class.java) { RemoteRar.list(Memory(bytes)) }.code
+        for (length in listOf(Long.MAX_VALUE - 8, Long.MAX_VALUE, Int.MAX_VALUE.toLong(), 0L)) {
+            val record = number(length) + number(2)
+            assertEquals(ImportException.CORRUPT, code(rar5(file5("a.mp3", song, extra = record))))
+            // The main header's records only help find copies, so they are ignored when damaged.
+            val archive = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 7, 1, 0) + block5(1, 0, number(0), record) +
+                file5("a.mp3", song) + block5(5, 0, number(0))
+            assertEquals(1, RemoteRar.list(Memory(archive)).size)
+        }
+        assertEquals(ImportException.CORRUPT, code(rar5(file5("a".repeat(70_000), ByteArray(0)))))
+        val heavy = file5("a".repeat(65_000), ByteArray(0))
+        assertEquals(ImportException.UNSUPPORTED, code(rar5(*Array(600) { heavy })))
+    }
+
     @Test fun `RAR 5 needs few requests when headers are copied to the end`() {
         val files = List(10) { file5("$it.flac", song) }
         fun build(damage: Boolean): ByteArray {
