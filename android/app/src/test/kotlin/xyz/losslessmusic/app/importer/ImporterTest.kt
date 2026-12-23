@@ -324,6 +324,21 @@ class ImporterTest {
         }
     }
 
+    @Test fun `pictures that hide their real size are refused`() {
+        fun frame(side: Int) = ByteBuffer.allocate(19).putShort(0xFFC0.toShort()).putShort(17).put(8)
+            .putShort(side.toShort()).putShort(side.toShort()).array()
+        // Read as a segment, the marker's "length" would jump over the large frame.
+        fun hidden(marker: Int) = ByteBuffer.allocate(100).putShort(0xFFD8.toShort())
+            .putShort((0xFF00 or marker).toShort()).putShort(21).put(frame(60_000)).put(frame(100)).array()
+        for (marker in listOf(0x00, 0x01, 0xD0, 0xD7, 0xD8, 0xD9, 0xDA)) {
+            assertEquals("marker $marker", null, ImageSize.pixels(hidden(marker)))
+        }
+        assertEquals(10_000L, ImageSize.pixels(hidden(0xE0))) // a real segment is skipped by decoders too
+        assertEquals(1_000_000L, ImageSize.pixels(png(1000, 1000)))
+        assertEquals(null, ImageSize.pixels(png(1000, 1000).also { it[12] = 't'.code.toByte() }))
+        assertEquals(null, ImageSize.pixels(png(1000, 1000).also { it[11] = 14 }))
+    }
+
     @Test fun `archives behind one link share the entry limit`() {
         val half = ByteArrayOutputStream()
         ZipOutputStream(half).use { zip -> repeat(30_000) { zip.putNextEntry(ZipEntry("$it.txt")); zip.closeEntry() } }
