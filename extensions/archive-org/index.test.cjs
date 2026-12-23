@@ -101,6 +101,7 @@ test("search keeps only tracks naming every word, then lists items", () => {
   const queries = requests.filter(url => url.includes("advancedsearch")).map(decodeURIComponent);
   assert.match(queries[0], /\(title:"ca" OR creator:"ca"\) AND/);
   assert.match(queries[1], /"ca" AND "si" AND "xanh"/);
+  for (const query of queries) assert.match(query, /NOT \(access-restricted-item:true AND NOT collection:stream_only\)/);
   assert.deepEqual(plain(extension.searchTracks("???", 5)), { tracks: [], total: 0 });
 });
 

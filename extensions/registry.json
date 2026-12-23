@@ -8,7 +8,7 @@
       "version": "1.0.0",
       "description": "Search, stream and download public audio from the Internet Archive in Lossless, High or Light quality.",
       "download_url": "https://raw.githubusercontent.com/HDShinobi/flaive/main/extensions/packages/archive-org.sflx",
-      "sha256": "ed3a45ec15edc82c40d6d21e4215501e7ffae230f5d2a95b2fcd89bad5586a61",
+      "sha256": "d2c6fa2b698adba1b19f4b2338db36190cdc87df01768481655c91b1ab1bd5c0",
       "icon_url": "https://raw.githubusercontent.com/HDShinobi/flaive/main/extensions/archive-org/icon.png",
       "category": "download",
       "min_app_version": "5.3.0"

@@ -200,7 +200,9 @@ function parseTrackId(id) {
 // ---------------------------------------------------------------- search
 
 function queryItems(match, limit) {
-  const q = "mediatype:(audio OR etree) AND NOT collection:(" + SPOKEN.join(" OR ") + ") AND (" + match + ")";
+  // Every file of a restricted item is locked, unless it may be streamed.
+  const q = "mediatype:(audio OR etree) AND NOT collection:(" + SPOKEN.join(" OR ") + ")" +
+    " AND NOT (access-restricted-item:true AND NOT collection:stream_only) AND (" + match + ")";
   const fields = ["identifier", "title", "creator", "date"].map(name => "fl%5B%5D=" + name).join("&");
   const data = getJson(HOST + "/advancedsearch.php?q=" + encodeURIComponent(q) + "&" + fields +
     "&sort%5B%5D=downloads%20desc&rows=" + limit + "&output=json");
