@@ -13,6 +13,7 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
         private val AUDIO = setOf("flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "aif", "aiff", "ape", "wv", "dsf", "dff")
         private val PLAYABLE = setOf("flac", "mp3", "m4a", "aac", "ogg", "opus", "wav")
         private val IMAGE = setOf("jpg", "jpeg", "png")
+        private val ARCHIVE = setOf("zip", "rar")
         private val COVER_NAMES = listOf("folder", "cover", "front", "album")
         fun extensionOf(name: String) = name.substringAfterLast('.', "").lowercase()
     }
@@ -116,13 +117,14 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
     }
 
     private fun single(name: String, spec: JSONObject, file: RemoteFile): Listing = when (extensionOf(name)) {
-        "zip" -> zip(name, spec, file, Limits())
+        in ARCHIVE -> archive(name, spec, file, Limits())
         in AUDIO -> Listing("", listOf(Found(segment(name), spec)), 0)
-        else -> throw ImportException(ImportException.UNSUPPORTED, "Only .zip archives and audio files are supported")
+        else -> throw ImportException(ImportException.UNSUPPORTED, "Only .zip and .rar archives and audio files are supported")
     }
 
-    private fun zip(name: String, spec: JSONObject, file: RemoteFile, limits: Limits): Listing {
-        val all = RemoteZip.list(file, maxEntries = limits.entries)
+    private fun archive(name: String, spec: JSONObject, file: RemoteFile, limits: Limits): Listing {
+        val all = if (extensionOf(name) == "rar") RemoteRar.list(file, maxEntries = limits.entries)
+            else RemoteZip.list(file, maxEntries = limits.entries)
         limits.entries -= all.size
         val entries = all.filter { !it.name.endsWith('/') }
         val found = ArrayList<Found>()
@@ -133,21 +135,22 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
                 .filter { it.isNotBlank() && it != "." && it != ".." }.joinToString("/")
             if (!isMedia(path)) continue
             if (!entry.readable) {
-                locked++
+                if (extensionOf(path) in AUDIO) locked++ // a picture is no loss worth reporting
                 continue
             }
             found += Found(path, JSONObject(spec.toString()).put("zip", JSONObject()
                 .put("offset", entry.headerOffset).put("compressed", entry.compressedSize)
-                .put("size", entry.size).put("method", entry.method).put("crc", entry.crc)))
+                .put("size", entry.size).put("method", entry.method).put("crc", entry.crc)
+                .apply { if (entry.atData) put("at_data", true) }))
         }
         if (locked > 0 && found.none { extensionOf(it.path) in AUDIO }) {
-            throw ImportException(ImportException.UNSUPPORTED, "This .zip is encrypted or uses an unsupported format")
+            throw ImportException(ImportException.UNSUPPORTED, "This archive is encrypted or its songs are compressed in an unsupported way")
         }
         val title = name.substringBeforeLast('.')
         return Listing(title, rooted(found, title), locked)
     }
 
-    /** Adds a listed file; a .zip among them contributes its own songs. */
+    /** Adds a listed file; an archive among them contributes its own songs. */
     private fun add(found: MutableList<Found>, path: String, spec: JSONObject, limits: Limits) {
         if (isMedia(path)) {
             if (limits.entries <= 0) limits.skipped++
@@ -155,14 +158,14 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
                 limits.entries--
                 found += Found(path, spec)
             }
-        } else if (extensionOf(path) == "zip") {
+        } else if (extensionOf(path) in ARCHIVE) {
             if (limits.zips++ >= MAX_ZIPS) {
                 limits.skipped++
                 return
             }
             try {
                 val folder = path.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
-                val inside = zip(path.substringAfterLast('/'), spec, hosts.remote(spec), limits)
+                val inside = archive(path.substringAfterLast('/'), spec, hosts.remote(spec), limits)
                 limits.skipped += inside.skipped
                 found += inside.files.map { Found(folder + it.path, it.spec) }
             } catch (e: ImportException) {

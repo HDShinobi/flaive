@@ -22,20 +22,21 @@ internal class ImportHosts(val http: ImportHttp = ImportHttp(), val endpoints: I
 }
 
 /**
- * One file to play or download: a host file, or an entry inside a .zip there.
+ * One file to play or download: a host file, or an entry inside a .zip or .rar there.
  * The description is plain JSON so queued and failed downloads survive a restart.
  */
 internal class ImportFile(private val remote: RemoteFile, spec: JSONObject) {
-    private class Zip(val header: Long, val compressed: Long, val size: Long, val method: Int, val crc: Long)
+    private class Zip(val header: Long, val compressed: Long, val size: Long, val method: Int, val crc: Long?)
 
     private val zip = spec.optJSONObject("zip")?.let {
-        Zip(it.getLong("offset"), it.getLong("compressed"), it.getLong("size"), it.getInt("method"), it.getLong("crc"))
+        Zip(it.getLong("offset"), it.getLong("compressed"), it.getLong("size"), it.getInt("method"),
+            if (it.has("crc")) it.getLong("crc") else null)
     }
-    @Volatile private var dataOffset = -1L
+    @Volatile private var dataOffset = zip?.header?.takeIf { spec.getJSONObject("zip").optBoolean("at_data") } ?: -1L
 
     val type: String = spec.optString("type")
 
-    /** CRC-32 of the content, known for .zip entries only. */
+    /** CRC-32 of the content, known for archive entries only. */
     val crc: Long? get() = zip?.crc
 
     fun size(cancel: ImportCancel? = null): Long = zip?.size ?: remote.requireSize(cancel)

@@ -13,7 +13,9 @@ import java.util.zip.InflaterInputStream
 
 internal data class ZipEntryInfo(
     val name: String, val headerOffset: Long, val compressedSize: Long, val size: Long,
-    val method: Int, val crc: Long, val encrypted: Boolean,
+    val method: Int, val crc: Long?, val encrypted: Boolean,
+    /** [headerOffset] is already where the content starts. */
+    val atData: Boolean = false,
 ) {
     val readable: Boolean get() = !encrypted && (method == STORED || method == DEFLATED)
 
