@@ -1496,4 +1496,86 @@ class AppLocalizationsEn extends AppLocalizations {
   String verdictCutoff(String value) {
     return 'Cutoff $value';
   }
+
+  @override
+  String get importTitle => 'Import from link';
+
+  @override
+  String get importHint => 'Link or 1234-5678 code';
+
+  @override
+  String get importPaste => 'Paste and open';
+
+  @override
+  String get importHelp =>
+      'Paste a Google Drive, transfer.it or Archive.org link, or a Downcode code. Songs inside a .zip are listed without downloading the whole file.';
+
+  @override
+  String get importLoading => 'Reading the song list...';
+
+  @override
+  String get importDownloadAll => 'Download all';
+
+  @override
+  String get importSelectAll => 'Select all';
+
+  @override
+  String get importErrorGeneric => 'Could not open this link';
+
+  @override
+  String get importErrorNetwork => 'Connection problem. Try again.';
+
+  @override
+  String get importErrorNotFound =>
+      'This link or code does not exist or was removed.';
+
+  @override
+  String get importErrorPrivate =>
+      'This link is not public. Ask the owner to share it with anyone who has the link.';
+
+  @override
+  String get importErrorQuota =>
+      'This file reached its download limit. Try again later.';
+
+  @override
+  String get importErrorExpired => 'This link has expired.';
+
+  @override
+  String get importErrorPassword => 'Links with a password are not supported.';
+
+  @override
+  String get importErrorUnsupported =>
+      'This link or file type is not supported.';
+
+  @override
+  String get importErrorCorrupt => 'The file is damaged or incomplete.';
+
+  @override
+  String get importErrorEmpty => 'No songs found here.';
+
+  @override
+  String get importErrorNeedsArchive =>
+      'Install the Archive.org source in Settings to open this link.';
+
+  @override
+  String importSongCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count songs',
+      one: '1 song',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String importSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items could not be read',
+      one: '1 item could not be read',
+    );
+    return '$_temp0';
+  }
 }

@@ -34,6 +34,11 @@ class Track {
   final String? upc, albumType, deezerId;
   final int? playlistPosition;
 
+  /// Where the exact file is, for a song listed from a pasted link: the
+  /// importer's own description, passed back to it untouched. Null for every
+  /// song that a provider looks up.
+  final Map<String, dynamic>? importSource;
+
   const Track({
     required this.id,
     required this.name,
@@ -63,6 +68,7 @@ class Track {
     this.albumType,
     this.deezerId,
     this.playlistPosition,
+    this.importSource,
   });
 
   Track withCover(String coverUrl) => Track(
@@ -94,6 +100,7 @@ class Track {
     albumType: albumType,
     deezerId: deezerId,
     playlistPosition: playlistPosition,
+    importSource: importSource,
   );
 
   bool get isSingle {
@@ -151,6 +158,9 @@ class Track {
         final position = value is num ? value.toInt() : int.tryParse('$value');
         return position != null && position > 0 ? position : null;
       }(),
+      importSource: j['import_source'] is Map
+          ? Map<String, dynamic>.from(j['import_source'] as Map)
+          : null,
     );
   }
 
@@ -183,6 +193,7 @@ class Track {
     'album_type': albumType,
     'deezer_id': deezerId,
     'playlist_position': playlistPosition,
+    if (importSource != null) 'import_source': importSource,
   };
 
   /// Quality label for a search badge (e.g. "Hi-Res"), or null if unknown.

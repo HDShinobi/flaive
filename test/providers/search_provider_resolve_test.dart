@@ -46,6 +46,30 @@ void main() {
       expect(tracks.first.coverUrl, 'https://cover.example.com/img.jpg');
     });
 
+    test('songs keep the answering extension, preview and album', () async {
+      final container = makeContainer(FakeBackendBridge((_) => {
+            'type': 'album',
+            'extension_id': 'archive-org',
+            'tracks': [
+              {
+                'id': 'tape/a.flac',
+                'name': 'Live',
+                'artists': 'Band',
+                'preview_url': 'https://x/a.mp3',
+                'track_number': 3,
+              },
+              {'id': 'b', 'name': 'B', 'artists': 'B', 'source': 'other'},
+            ],
+          }));
+      addTearDown(container.dispose);
+      await container.read(searchProvider.notifier).resolveFromUrl('https://archive.org/details/tape');
+      final tracks = container.read(searchProvider).value!.tracks;
+      expect(tracks.first.source, 'archive-org');
+      expect(tracks.first.previewUrl, 'https://x/a.mp3');
+      expect(tracks.first.trackNumber, 3);
+      expect(tracks.last.source, 'other');
+    });
+
     test('type:album -> 2 tracks', () async {
       final bridge = FakeBackendBridge((_) => {
             'type': 'album',

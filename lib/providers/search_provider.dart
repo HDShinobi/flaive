@@ -7,6 +7,26 @@ import '../services/backend_bridge.dart';
 import 'extensions_provider.dart';
 import 'recent_searches_provider.dart';
 
+/// Songs in a `handleUrl` answer. Rows without a provider get the extension
+/// that answered, so they download from where the link points.
+List<Track> tracksFromUrlResult(Map<String, dynamic> result) {
+  final type = result['type']?.toString() ?? '';
+  final rows = switch (type) {
+    'track' => [result['track']],
+    'album' || 'playlist' || 'artist' => result['tracks'] as List? ?? const [],
+    _ => const [],
+  };
+  return [
+    for (final row in rows.whereType<Map<String, dynamic>>())
+      Track.fromJson({
+        ...row,
+        if ((row['source'] ?? row['provider_id'] ?? row['extension_id']) == null &&
+            !'${row['id']}'.contains(':'))
+          'provider_id': result['extension_id'],
+      }),
+  ];
+}
+
 class SearchNotifier extends AsyncNotifier<SearchResults> {
   /// Bumped on every search so a slow entity (phase 2) result from an earlier
   /// query can't overwrite a newer search.
@@ -107,15 +127,6 @@ class SearchNotifier extends AsyncNotifier<SearchResults> {
     return results;
   }
 
-  Track _trackFromResolved(Map<String, dynamic> m) => Track(
-        id: (m['id'] ?? '').toString(),
-        name: (m['name'] ?? '').toString(),
-        artists: (m['artists'] ?? m['artist'] ?? '').toString(),
-        albumName: m['album_name']?.toString(),
-        coverUrl: (m['images'] ?? m['cover_url'])?.toString(),
-        durationMs: (m['duration_ms'] as num?)?.toInt(),
-      );
-
   Future<void> resolveFromUrl(String url) async {
     state = const AsyncLoading();
     try {
@@ -124,20 +135,7 @@ class SearchNotifier extends AsyncNotifier<SearchResults> {
         state = const AsyncData(SearchResults.empty);
         return;
       }
-      final type = result['type']?.toString() ?? '';
-      List<Track> tracks;
-      if (type == 'track' && result['track'] is Map) {
-        tracks = [_trackFromResolved(result['track'] as Map<String, dynamic>)];
-      } else if ((type == 'album' || type == 'playlist' || type == 'artist') &&
-          result['tracks'] is List) {
-        tracks = (result['tracks'] as List)
-            .whereType<Map<String, dynamic>>()
-            .map(_trackFromResolved)
-            .toList();
-      } else {
-        tracks = [];
-      }
-      state = AsyncData(SearchResults(tracks: tracks));
+      state = AsyncData(SearchResults(tracks: tracksFromUrlResult(result)));
     } catch (e, st) {
       state = AsyncError(e, st);
     }

@@ -2773,6 +2773,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cutoff {value}'**
   String verdictCutoff(String value);
+
+  /// No description provided for @importTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from link'**
+  String get importTitle;
+
+  /// No description provided for @importHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Link or 1234-5678 code'**
+  String get importHint;
+
+  /// No description provided for @importPaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste and open'**
+  String get importPaste;
+
+  /// No description provided for @importHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a Google Drive, transfer.it or Archive.org link, or a Downcode code. Songs inside a .zip are listed without downloading the whole file.'**
+  String get importHelp;
+
+  /// No description provided for @importLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading the song list...'**
+  String get importLoading;
+
+  /// No description provided for @importDownloadAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Download all'**
+  String get importDownloadAll;
+
+  /// No description provided for @importSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get importSelectAll;
+
+  /// No description provided for @importErrorGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open this link'**
+  String get importErrorGeneric;
+
+  /// No description provided for @importErrorNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection problem. Try again.'**
+  String get importErrorNetwork;
+
+  /// No description provided for @importErrorNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'This link or code does not exist or was removed.'**
+  String get importErrorNotFound;
+
+  /// No description provided for @importErrorPrivate.
+  ///
+  /// In en, this message translates to:
+  /// **'This link is not public. Ask the owner to share it with anyone who has the link.'**
+  String get importErrorPrivate;
+
+  /// No description provided for @importErrorQuota.
+  ///
+  /// In en, this message translates to:
+  /// **'This file reached its download limit. Try again later.'**
+  String get importErrorQuota;
+
+  /// No description provided for @importErrorExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'This link has expired.'**
+  String get importErrorExpired;
+
+  /// No description provided for @importErrorPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Links with a password are not supported.'**
+  String get importErrorPassword;
+
+  /// No description provided for @importErrorUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This link or file type is not supported.'**
+  String get importErrorUnsupported;
+
+  /// No description provided for @importErrorCorrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'The file is damaged or incomplete.'**
+  String get importErrorCorrupt;
+
+  /// No description provided for @importErrorEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No songs found here.'**
+  String get importErrorEmpty;
+
+  /// No description provided for @importErrorNeedsArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Install the Archive.org source in Settings to open this link.'**
+  String get importErrorNeedsArchive;
+
+  /// No description provided for @importSongCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 song} other{{count} songs}}'**
+  String importSongCount(int count);
+
+  /// No description provided for @importSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 item could not be read} other{{count} items could not be read}}'**
+  String importSkipped(int count);
 }
 
 class _AppLocalizationsDelegate

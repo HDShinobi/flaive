@@ -106,6 +106,9 @@ val buildRustBackend = tasks.register<Exec>("buildRustBackend") {
 }
 tasks.named("preBuild").configure { dependsOn(buildRustBackend) }
 
+// The desktop JVM silently drops the Origin header; Android sends it.
+tasks.withType<Test>().configureEach { systemProperty("sun.net.http.allowRestrictedHeaders", "true") }
+
 flutter {
     source = "../.."
 }

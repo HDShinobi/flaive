@@ -161,7 +161,7 @@ class TrackTile extends StatelessWidget {
   }
 
   String get _subtitle {
-    final parts = <String>[track.artists];
+    final parts = <String>[if (track.artists.isNotEmpty) track.artists];
     if (track.albumName != null && track.albumName!.isNotEmpty) {
       parts.add(track.albumName!);
     }

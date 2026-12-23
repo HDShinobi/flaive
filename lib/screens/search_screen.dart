@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:lossless_music_download/l10n/app_localizations.dart';
+import '../utils/import_link.dart';
 import '../utils/service_track_link.dart';
 import '../models/home_feed.dart';
 import '../models/search_entities.dart';
@@ -45,6 +46,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   // -------------------------------------------------------------------------
   // Selection helpers
   // -------------------------------------------------------------------------
+
+  void _submit(String input) {
+    final search = ref.read(searchProvider.notifier);
+    final link = firstWebLink(input);
+    if (isImportInput(input)) {
+      unawaited(context.push('/search/import', extra: input.trim()));
+    } else if (link != null) {
+      unawaited(search.resolveFromUrl(link));
+    } else {
+      unawaited(search.search(input));
+    }
+  }
 
   void _enterSelectionMode(String trackId) {
     setState(() {
@@ -299,6 +312,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               decoration: InputDecoration(
                 hintText: t.searchHint,
                 prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  key: const Key('openImport'),
+                  icon: const Icon(Icons.add_link),
+                  tooltip: t.importTitle,
+                  onPressed: () => unawaited(context.push('/search/import')),
+                ),
                 filled: true,
                 fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
                 border: OutlineInputBorder(
@@ -320,7 +339,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   ),
                 ),
               ),
-              onSubmitted: (v) => ref.read(searchProvider.notifier).search(v),
+              onSubmitted: _submit,
               onChanged: (v) {
                 setState(() => _queryEmpty = v.trim().isEmpty);
               },

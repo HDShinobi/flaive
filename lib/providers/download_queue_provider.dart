@@ -205,6 +205,8 @@ final canDownloadAnywayProvider = FutureProvider.autoDispose.family<bool, String
   ));
   if (entry == null ||
       !entry.alreadyInLibrary ||
+      // A link names one exact file, and it is already here.
+      entry.track.importSource != null ||
       entry.filePath == null ||
       entry.filePath!.isEmpty) {
     return false;
@@ -678,8 +680,37 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         ref.read(backendBridgeProvider).getProviderMetadata,
       );
 
+  /// A song from a pasted link: the worker fetches that exact file and keeps
+  /// its tags and name, so none of the provider or tagging fields apply.
+  Map<String, dynamic> _buildImportRequestJson(DownloadEntry entry, String dir) => {
+    ...DownloadRequest(
+      trackName: entry.track.name,
+      artistName: entry.track.artists,
+      outputDir: '$dir/Imports',
+      downloadRoot: dir,
+      itemId: entry.itemId,
+      service: 'import',
+      useExtensions: false,
+      useFallback: false,
+      embedMetadata: false,
+      embedMaxQualityCover: false,
+      embedLyrics: false,
+      saveFolderCover: ref.read(saveFolderCoverProvider),
+      autoConvertDownloads: ref.read(autoConvertDownloadsProvider),
+      autoConvertFormat: ref.read(autoConvertFormatProvider),
+      autoConvertBitrate: ref.read(autoConvertBitrateProvider),
+      autoConvertMaxBitDepth: ref.read(autoConvertMaxBitDepthProvider),
+      autoConvertMaxSampleRate: ref.read(autoConvertMaxSampleRateProvider),
+    ).toJson(),
+    'import_source': entry.track.importSource,
+    'network_concurrency_limit': 2,
+  };
+
   Future<Map<String, dynamic>?> _buildRequestJson(DownloadEntry entry) async {
     final dir = await ref.read(downloadDirProvider.future);
+    if (entry.track.importSource != null) {
+      return _buildImportRequestJson(entry, dir);
+    }
     final dlProviders = (ref.read(extensionsProvider).value ??
             const <InstalledExtension>[])
         .where((e) => e.enabled && e.hasDownloadProvider)
@@ -955,6 +986,13 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       {bool historyChecked = false}) async {
     if (!ref.mounted || !state.any((e) => e.itemId == next.itemId &&
         e.status != 'done' && e.status != 'failed')) {
+      return;
+    }
+    if (next.track.importSource != null) {
+      // Only the Android worker can fetch these; the engine would search for a
+      // different file by name instead.
+      _setStatus(next.itemId, 'failed',
+          error: 'The background download service did not start');
       return;
     }
     if (!historyChecked && (await _historyPrecheck([next])).isEmpty) return;

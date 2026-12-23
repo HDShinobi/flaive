@@ -298,7 +298,8 @@ function checkAvailability(isrc, name, artist, options) {
   const track = (options && options.track) || {};
   const id = [track.id, options && options.spotify_id].find(parseTrackId);
   if (!id) return { available: false, reason: "Archive.org only downloads its own items" };
-  return { available: true, track_id: id };
+  // Often a live tape or rare transfer: another source's match is a different recording.
+  return { available: true, track_id: id, skip_fallback: true };
 }
 
 function download(trackId, quality, outputPath, onProgress) {

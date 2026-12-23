@@ -26,6 +26,7 @@ import xyz.losslessmusic.app.engine.SessionGrantFailure
 import xyz.losslessmusic.app.dlna.EngineMetadataProvider
 import xyz.losslessmusic.app.dlna.MediaServerController
 import xyz.losslessmusic.app.dlna.RealDlnaRuntime
+import xyz.losslessmusic.app.importer.OnlineImports
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -95,6 +96,7 @@ class MainActivity : FlutterActivity() {
     // single thread) lets progress polling run while a long download is in flight.
     private val bridgeExecutor = Executors.newFixedThreadPool(4)
     private val initExecutor = Executors.newSingleThreadExecutor()
+    private val importExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     // Set once configureFlutterEngine runs; used by handleSessionGrantIntent to
@@ -184,6 +186,8 @@ class MainActivity : FlutterActivity() {
         methodChannel.setMethodCallHandler { call, result ->
                 val executor = when (call.method) {
                     "setExtensionStorageMasterKey", "initExtensionSystem" -> initExecutor
+                    // Listing a large shared folder takes many requests.
+                    "resolveImport" -> importExecutor
                     else -> bridgeExecutor
                 }
                 executor.execute {
@@ -349,6 +353,7 @@ class MainActivity : FlutterActivity() {
             true to null
         }
         "getMediaServerStatus" -> true to rustDlna(applicationContext).statusJson()
+        "resolveImport" -> true to OnlineImports.resolve(call.argument<String>("input")!!)
         "handleUrl" -> true to Engines.current.handleUrl(call.argument<String>("url")!!)
         "findUrlHandler" -> true to Engines.current.findUrlHandler(call.argument<String>("url")!!)
         "getProviderMetadata" -> true to Engines.current.getProviderMetadata(
@@ -438,6 +443,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         bridgeExecutor.shutdown()
         initExecutor.shutdown()
+        importExecutor.shutdown()
         super.onDestroy()
     }
 }

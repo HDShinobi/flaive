@@ -1,0 +1,231 @@
+package xyz.losslessmusic.app.importer
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Turns a link or code into the list of songs behind it. */
+internal class ImportResolver(private val hosts: ImportHosts, private val playUrl: (JSONObject, String) -> String?) {
+    companion object {
+        private const val MAX_DEPTH = 5
+        private const val MAX_FOLDERS = 100
+        private const val MAX_ZIPS = 50
+        private const val MAX_COVER = 10L * 1024 * 1024
+        private val AUDIO = setOf("flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "aif", "aiff", "ape", "wv", "dsf", "dff")
+        private val PLAYABLE = setOf("flac", "mp3", "m4a", "aac", "ogg", "opus", "wav")
+        private val IMAGE = setOf("jpg", "jpeg", "png")
+        private val COVER_NAMES = listOf("folder", "cover", "front", "album")
+        fun extensionOf(name: String) = name.substringAfterLast('.', "").lowercase()
+    }
+
+    /** A file found behind the link. [path] uses '/' and starts at the album or collection folder. */
+    private class Found(val path: String, val spec: JSONObject)
+
+    private class Listing(val title: String, val files: List<Found>, val skipped: Int)
+
+    /** Counts what could not be listed so a partial result is never shown as complete. */
+    private class Limits(var folders: Int = 0, var zips: Int = 0, var skipped: Int = 0)
+
+    fun resolve(input: String): JSONObject {
+        val link = ImportLink.parse(input)
+            ?: throw ImportException(ImportException.UNSUPPORTED, "Not a supported link or code")
+        return resolve(if (link is ImportLink.DowncodeCode) decode(link.code) else link)
+    }
+
+    private fun decode(code: String): ImportLink {
+        val site = hosts.endpoints.downcode
+        // The service answers only requests that come from its own page.
+        val answer = JSONObject(hosts.http.postJson("$site/api/decode", JSONObject().put("code", code).toString(),
+            mapOf("Origin" to site, "Referer" to "$site/")))
+        val target = answer.optString("success")
+        if (target.isEmpty()) throw ImportException(ImportException.NOT_FOUND, "This Downcode code does not exist")
+        // Follow only the hosts we support, never an arbitrary address from the service.
+        return ImportLink.parse(target)?.takeIf { it !is ImportLink.DowncodeCode }
+            ?: throw ImportException(ImportException.UNSUPPORTED, "This code points to a site that is not supported")
+    }
+
+    private fun resolve(link: ImportLink): JSONObject = when (link) {
+        is ImportLink.ArchiveLink -> JSONObject().put("forward_url", link.url)
+        is ImportLink.TransferLink -> describe(transfer(link.xh))
+        is ImportLink.DriveFolderLink -> describe(driveFolder(link.id, link.resourceKey))
+        is ImportLink.DriveFileLink -> describe(try {
+            driveFile(link.id, link.resourceKey)
+        } catch (e: ImportException) {
+            if (!link.maybeFolder || e.transient) throw e
+            driveFolder(link.id, link.resourceKey)
+        })
+        is ImportLink.DowncodeCode -> error("resolved by the caller")
+    }
+
+    // ------------------------------------------------------------ hosts
+
+    private fun driveSpec(id: String, resourceKey: String?) =
+        JSONObject().put("type", "drive").put("id", id).apply { resourceKey?.let { put("resource_key", it) } }
+
+    private fun driveFile(id: String, resourceKey: String?): Listing {
+        val file = DriveFile(hosts.http, hosts.endpoints, id, resourceKey)
+        val size = file.requireSize()
+        val name = file.name?.ifEmpty { null } ?: "$id.zip"
+        return single(name, driveSpec(id, resourceKey).put("size", size), file)
+    }
+
+    private fun driveFolder(id: String, resourceKey: String?): Listing {
+        val limits = Limits()
+        val found = ArrayList<Found>()
+        var title = ""
+        val seen = HashSet<String>()
+        fun visit(folderId: String, key: String?, prefix: String, depth: Int) {
+            if (!seen.add(folderId)) return
+            if (depth > MAX_DEPTH || limits.folders >= MAX_FOLDERS) {
+                limits.skipped++
+                return
+            }
+            limits.folders++
+            val folder = hosts.folders.list(folderId, key)
+            if (depth == 0) title = folder.title
+            for (entry in folder.entries) {
+                val path = prefix + segment(entry.name)
+                if (entry.isFolder) visit(entry.id, entry.resourceKey, "$path/", depth + 1)
+                else add(found, path, driveSpec(entry.id, entry.resourceKey), limits)
+            }
+        }
+        visit(id, resourceKey, "", 0)
+        return Listing(title, found, limits.skipped)
+    }
+
+    private fun transfer(xh: String): Listing {
+        val transfer = hosts.transfers.list(xh)
+        val byHandle = transfer.nodes.associateBy { it.handle }
+        val limits = Limits()
+        val found = ArrayList<Found>()
+        for (node in transfer.nodes.filter { !it.isFolder }) {
+            val folders = ArrayDeque<String>()
+            var parent = byHandle[node.parent]
+            // The root folder is the transfer itself.
+            while (parent != null && byHandle.containsKey(parent.parent) && folders.size < 32) {
+                folders.addFirst(segment(parent.name))
+                parent = byHandle[parent.parent]
+            }
+            val spec = JSONObject().put("type", "transferit").put("xh", xh).put("node", node.handle)
+                .put("key", node.key).put("size", node.size)
+            add(found, (folders + segment(node.name)).joinToString("/"), spec, limits)
+        }
+        return Listing(transfer.title, found, limits.skipped)
+    }
+
+    private fun single(name: String, spec: JSONObject, file: RemoteFile): Listing = when (extensionOf(name)) {
+        "zip" -> zip(name, spec, file)
+        in AUDIO -> Listing("", listOf(Found(segment(name), spec)), 0)
+        else -> throw ImportException(ImportException.UNSUPPORTED, "Only .zip archives and audio files are supported")
+    }
+
+    private fun zip(name: String, spec: JSONObject, file: RemoteFile): Listing {
+        val entries = RemoteZip.list(file).filter { !it.name.endsWith('/') }
+        val found = ArrayList<Found>()
+        var locked = 0
+        for (entry in entries) {
+            // Windows tools may write backslashes.
+            val path = entry.name.replace('\\', '/').split('/')
+                .filter { it.isNotBlank() && it != "." && it != ".." }.joinToString("/")
+            if (!isMedia(path)) continue
+            if (!entry.readable) {
+                locked++
+                continue
+            }
+            found += Found(path, JSONObject(spec.toString()).put("zip", JSONObject()
+                .put("offset", entry.headerOffset).put("compressed", entry.compressedSize)
+                .put("size", entry.size).put("method", entry.method).put("crc", entry.crc)))
+        }
+        if (locked > 0 && found.none { extensionOf(it.path) in AUDIO }) {
+            throw ImportException(ImportException.UNSUPPORTED, "This .zip is encrypted or uses an unsupported format")
+        }
+        val title = name.substringBeforeLast('.')
+        return Listing(title, rooted(found, title), locked)
+    }
+
+    /** Adds a listed file; a .zip among them contributes its own songs. */
+    private fun add(found: MutableList<Found>, path: String, spec: JSONObject, limits: Limits) {
+        if (isMedia(path)) {
+            found += Found(path, spec)
+        } else if (extensionOf(path) == "zip") {
+            if (limits.zips++ >= MAX_ZIPS) {
+                limits.skipped++
+                return
+            }
+            try {
+                val folder = path.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
+                val inside = zip(path.substringAfterLast('/'), spec, hosts.remote(spec))
+                limits.skipped += inside.skipped
+                found += inside.files.map { Found(folder + it.path, it.spec) }
+            } catch (e: ImportException) {
+                // One bad archive must not hide the rest; a lost connection fails the whole listing.
+                if (e.transient) throw e
+                limits.skipped++
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ result
+
+    private fun segment(name: String) = name.replace('/', ' ').trim().ifEmpty { "_" }
+
+    private fun isMedia(path: String): Boolean {
+        val name = path.substringAfterLast('/')
+        return !name.startsWith("._") && !path.startsWith("__MACOSX/") &&
+            (extensionOf(name) in AUDIO || extensionOf(name) in IMAGE)
+    }
+
+    /** Puts everything in one folder, keeping the archive's own when it already has one. */
+    private fun rooted(files: List<Found>, title: String): List<Found> {
+        val tops = files.map { if ('/' in it.path) it.path.substringBefore('/') else "" }.distinct()
+        val hasRoot = tops.size == 1 && tops[0].isNotEmpty() && !TrackNames.isDiscFolder(tops[0])
+        return if (hasRoot || title.isBlank()) files else files.map { Found("${segment(title)}/${it.path}", it.spec) }
+    }
+
+    private fun describe(listing: Listing): JSONObject {
+        val files = rooted(listing.files, listing.title)
+        val songs = files.filter { extensionOf(it.path) in AUDIO }
+            .sortedWith(compareBy(TrackNames.naturalOrder) { it.path })
+        if (songs.isEmpty()) throw ImportException(ImportException.EMPTY, "No audio files found")
+        val images = files.filter { extensionOf(it.path) in IMAGE && contentSize(it.spec) <= MAX_COVER }
+        val covers = HashMap<String, Found?>()
+        val tracks = JSONArray()
+        val albums = LinkedHashSet<String>()
+        for (song in songs) {
+            val guess = TrackNames.guess(song.path)
+            guess.album?.let(albums::add)
+            val extension = extensionOf(song.path)
+            val cover = covers.getOrPut(song.path.substringBeforeLast('/', "")) { coverFor(song.path, images) }
+            val source = JSONObject().put("path", song.path).put("file", song.spec)
+            cover?.let { source.put("cover", it.spec).put("cover_ext", extensionOf(it.path)) }
+            tracks.put(JSONObject()
+                .put("id", "import-${ImportFile.idOf(song.spec)}")
+                .put("name", guess.title).put("artists", guess.artist)
+                .put("album_name", guess.album ?: JSONObject.NULL)
+                .put("track_number", guess.track ?: JSONObject.NULL)
+                .put("disc_number", guess.disc ?: JSONObject.NULL)
+                .put("audio_quality", extension.uppercase())
+                .put("preview_url", if (extension in PLAYABLE) playUrl(song.spec, extension) else null)
+                .put("import_source", source))
+        }
+        val cover = covers.values.firstOrNull { it != null }
+        return JSONObject()
+            .put("title", albums.singleOrNull() ?: listing.title.ifBlank { null } ?: songs.first().path)
+            .put("tracks", tracks)
+            .put("cover_url", cover?.let { playUrl(it.spec, extensionOf(it.path)) })
+            .put("skipped", listing.skipped)
+    }
+
+    private fun contentSize(spec: JSONObject) = spec.optJSONObject("zip")?.optLong("size") ?: spec.optLong("size", -1)
+
+    /** The best picture beside the song, or beside the folder of its disc. */
+    private fun coverFor(songPath: String, images: List<Found>): Found? {
+        val folder = songPath.substringBeforeLast('/', "")
+        val parent = folder.substringBeforeLast('/', "").takeIf { TrackNames.isDiscFolder(folder.substringAfterLast('/')) }
+        return listOfNotNull(folder, parent).firstNotNullOfOrNull { place ->
+            images.filter { it.path.substringBeforeLast('/', "") == place }.minWithOrNull(compareBy({ image ->
+                val name = image.path.substringAfterLast('/').substringBeforeLast('.').lowercase()
+                COVER_NAMES.indexOfFirst { name.startsWith(it) }.let { if (it < 0) COVER_NAMES.size else it }
+            }, { it.path }))
+        }
+    }
+}

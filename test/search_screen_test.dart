@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lossless_music_download/l10n/app_localizations.dart';
 import 'package:lossless_music_download/models/installed_extension.dart';
 import 'package:lossless_music_download/models/search_entities.dart';
@@ -17,12 +18,17 @@ import 'package:lossless_music_download/theme/app_theme.dart';
 class _FakeSearchNotifier extends sp.SearchNotifier {
   final List<Track> _tracks;
   _FakeSearchNotifier(this._tracks);
+  final calls = <String>[];
 
   @override
   SearchResults build() => SearchResults(tracks: _tracks);
 
   @override
+  Future<void> resolveFromUrl(String url) async => calls.add('url $url');
+
+  @override
   Future<void> search(String q) async {
+    calls.add('search $q');
     state = AsyncData(
       q.trim().isEmpty ? SearchResults.empty : SearchResults(tracks: _tracks),
     );
@@ -94,6 +100,54 @@ Future<void> pumpSearchScreen(
 // Tests
 // ---------------------------------------------------------------------------
 void main() {
+  testWidgets('the search box tells links and codes from searches', (tester) async {
+    final notifier = _FakeSearchNotifier(const []);
+    String? opened;
+    final router = GoRouter(
+      initialLocation: '/search',
+      routes: [
+        GoRoute(
+          path: '/search',
+          builder: (_, _) => const SearchScreen(),
+          routes: [
+            GoRoute(
+              path: 'import',
+              builder: (_, s) {
+                opened = s.extra as String?;
+                return const Scaffold();
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        sp.searchProvider.overrideWith(() => notifier),
+        extensionsProvider.overrideWith(() => _FakeExtensionsController(const [])),
+      ],
+      child: MaterialApp.router(
+        theme: appTheme(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        routerConfig: router,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    Future<void> submit(String text) async {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    await submit('miles davis');
+    await submit('nghe https://archive.org/details/tape');
+    expect(notifier.calls, ['search miles davis', 'url https://archive.org/details/tape']);
+    await submit(' 1234-5678 ');
+    expect(opened, '1234-5678');
+    expect(notifier.calls, hasLength(2));
+  });
+
   group('SearchScreen', () {
     testWidgets(
         'shows track name and download icon when results are loaded',

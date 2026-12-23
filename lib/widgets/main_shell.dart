@@ -14,6 +14,7 @@ import '../theme/app_tokens.dart';
 import '../utils/extension_auth_launcher.dart';
 import '../utils/extension_verification_coordinator.dart';
 import '../vendor/spotiflac/share_intent_service.dart';
+import '../utils/import_link.dart';
 import 'update_dialog.dart';
 
 class MainShell extends ConsumerStatefulWidget {
@@ -146,6 +147,10 @@ class _MainShellState extends ConsumerState<MainShell> {
   Future<void> _handleSharedUrl(String url) async {
     widget.shell.goBranch(0, initialLocation: widget.shell.currentIndex == 0);
     if (!context.mounted) return;
+    if (isImportInput(url)) {
+      unawaited(context.push('/search/import', extra: url));
+      return;
+    }
     final t = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     messenger.showSnackBar(SnackBar(content: Text(t.loadingSharedLink)));

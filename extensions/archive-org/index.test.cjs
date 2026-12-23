@@ -106,5 +106,7 @@ test("search keeps only tracks naming every word, then lists items", () => {
 test("only its own tracks are available", () => {
   const { extension } = load();
   assert.equal(extension.checkAvailability("", "Song", "Artist", { spotify_id: "4iV5W9uYEdYUVa79Axb7Rh" }).available, false);
-  assert.equal(extension.checkAvailability("", "", "", { track: { id: "tape/a.flac" } }).track_id, "tape/a.flac");
+  const own = extension.checkAvailability("", "", "", { track: { id: "tape/a.flac" } });
+  assert.equal(own.track_id, "tape/a.flac");
+  assert.equal(own.skip_fallback, true);
 });

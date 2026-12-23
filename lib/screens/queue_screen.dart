@@ -12,6 +12,7 @@ import '../providers/downloads_provider.dart';
 import '../providers/extensions_provider.dart';
 import '../util/queue_view.dart';
 import '../widgets/queue_item.dart';
+import '../utils/import_link.dart';
 
 class QueueScreen extends ConsumerWidget {
   const QueueScreen({super.key});
@@ -146,7 +147,10 @@ class QueueScreen extends ConsumerWidget {
   ) {
     final count = e.providersTried ?? 0;
     final source = (e.verificationService ?? e.service)?.trim();
-    var error = e.error;
+    final imported = e.track.importSource != null;
+    var error = imported
+        ? importErrorText(t, e.errorType) ?? e.error
+        : e.error;
     if (e.status == 'failed' && count > 0) {
       final onlySource = count == 1 && source != null && source.isNotEmpty
           ? sourceNames[source] ?? source
@@ -184,7 +188,9 @@ class QueueScreen extends ConsumerWidget {
       alreadyInLibrary: e.alreadyInLibrary,
       replacedFakeHiRes: e.replacedFakeHiRes,
       service: e.service,
-      resolvedService: e.resolvedService,
+      resolvedService: imported && e.resolvedService != null
+          ? importServiceName(e.resolvedService!)
+          : e.resolvedService,
     );
   }
 }

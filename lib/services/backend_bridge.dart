@@ -195,6 +195,14 @@ class BackendBridge {
     return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
   }
 
+  /// Lists the songs behind a file-host link or Downcode code: `title`,
+  /// `tracks`, `cover_url`, `skipped`; or `forward_url` for a link an extension
+  /// handles; or `error_code` and `error`.
+  Future<Map<String, dynamic>> resolveImport(String input) async {
+    final raw = await _c.invokeMethod<String>('resolveImport', {'input': input});
+    return Map<String, dynamic>.from(jsonDecode(raw!) as Map);
+  }
+
   /// Fetches metadata for [resourceType] ("artist", "album", "track") with
   /// [resourceId] (provider-native, no prefix) from [providerId] extension.
   /// Returns the decoded map or null on error/empty.

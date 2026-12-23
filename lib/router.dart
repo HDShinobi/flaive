@@ -19,6 +19,7 @@ import 'screens/extension_detail_screen.dart';
 import 'screens/verified_screen.dart';
 import 'screens/fallback_sources_screen.dart';
 import 'screens/lyrics_screen.dart';
+import 'screens/online_import_screen.dart';
 
 GoRoute _r(String path, Widget child) =>
     GoRoute(path: path, builder: (c, s) => child);
@@ -45,6 +46,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/search',
             builder: (c, s) => const SearchScreen(),
             routes: [
+              GoRoute(
+                path: 'import',
+                builder: (c, s) =>
+                    OnlineImportScreen(initialInput: s.extra as String?),
+              ),
               GoRoute(
                 path: 'artist',
                 builder: (c, s) {

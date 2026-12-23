@@ -30,9 +30,13 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import xyz.losslessmusic.app.engine.Engines
+import xyz.losslessmusic.app.importer.ImportCancel
+import xyz.losslessmusic.app.importer.OnlineImports
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Foreground service that keeps downloads running when the app is
@@ -152,6 +156,8 @@ class DownloadForegroundService : Service() {
     @Volatile private var currentRunId = ""
     private val workerItems = mutableListOf<NativeWorkerItemState>()
     private val workerItemsLock = Any()
+    // Items of this run downloaded here from a pasted link, not by the engine.
+    private val importCancels = ConcurrentHashMap<String, ImportCancel>()
     @Volatile private var workerJob: Job? = null
     @Volatile private var workerStopped = true
     @Volatile private var gate = NativeQueueGate(1)
@@ -198,7 +204,10 @@ class DownloadForegroundService : Service() {
                 }
                 ACTION_CANCEL -> {
                     val itemId = intent?.getStringExtra(EXTRA_ITEM_ID).orEmpty()
-                    if (itemId.isNotEmpty()) {
+                    val import = importCancels[itemId]
+                    if (import != null) {
+                        withContext(Dispatchers.IO) { import.cancel() }
+                    } else if (itemId.isNotEmpty()) {
                         withContext(Dispatchers.IO) { Engines.current.cancelDownload(itemId) }
                     }
                     if (workerJob == null) stopQueue(startId)
@@ -269,6 +278,10 @@ class DownloadForegroundService : Service() {
         workerJob?.cancel()
         workerJob = null
         unregisterNetworkCallback()
+        val imports = importCancels.values.toList()
+        importCancels.clear()
+        // Closing sockets may block, and this runs on the main thread.
+        if (imports.isNotEmpty()) CoroutineScope(Dispatchers.IO).launch { imports.forEach { it.cancel() } }
         return hadRun
     }
 
@@ -345,6 +358,9 @@ class DownloadForegroundService : Service() {
                 workerItems.clear()
                 workerItems.addAll(requests.map { NativeWorkerItemState(itemId = it.itemId) })
             }
+            importCancels.clear()
+            requests.filter { OnlineImports.isImport(it.requestJson) }
+                .forEach { importCancels[it.itemId] = ImportCancel() }
         }
         workerStopped = false
         registerNetworkCallback()
@@ -408,6 +424,8 @@ class DownloadForegroundService : Service() {
         notifTitle = if (count > 1) "Downloading ${count} tracks" else request.trackName
         notifText = request.artistName
         writeSnapshot(isRunning = true)
+
+        importCancels[request.itemId]?.let { return processImport(request, it) }
 
         // Preflight duplicate check (mirrors the Dart-only path).
         val duplicate = isDuplicate(request.requestJson)
@@ -483,13 +501,7 @@ class DownloadForegroundService : Service() {
             replacedFakeHiRes = guarded.replaced
             val finalResult = if (guarded.replaced) replacementResult ?: result else result
             val conversionRequest = NonFlacMetadataEmbedder.withResultCover(request.requestJson, finalResult)
-            val convertedPath = AutoConvert.run(applicationContext, guarded.path, conversionRequest,
-                probe = { Engines.current.getAudioQuality(it) },
-                ffmpeg = { args ->
-                    com.zarz.mornye.NativeDownloadFinalizer.runFFmpegArguments(args.toTypedArray(),
-                        shouldCancel = { workerStopped || !itemContext.isActive }).first &&
-                        !workerStopped && itemContext.isActive
-                })
+            val convertedPath = autoConvert(guarded.path, conversionRequest, itemContext)
             if (guarded.redownloaded || convertedPath != finalizedPath) {
                 try {
                     val isrc = payload.optString("isrc", "")
@@ -509,6 +521,48 @@ class DownloadForegroundService : Service() {
             it.status = "done"; it.progress = 1.0; it.filePath = filePath
             it.alreadyExists = alreadyExists
             it.replacedFakeHiRes = replacedFakeHiRes
+        }
+        writeSnapshot(isRunning = true)
+    }
+
+    private fun autoConvert(path: String, requestJson: String, itemContext: CoroutineContext): String =
+        AutoConvert.run(applicationContext, path, requestJson,
+            probe = { Engines.current.getAudioQuality(it) },
+            ffmpeg = { args ->
+                com.zarz.mornye.NativeDownloadFinalizer.runFFmpegArguments(args.toTypedArray(),
+                    shouldCancel = { workerStopped || !itemContext.isActive }).first &&
+                    !workerStopped && itemContext.isActive
+            })
+
+    /** A song from a pasted link is saved as it is: no provider search, no rewritten tags. */
+    private suspend fun processImport(request: WorkerRequest, cancel: ImportCancel) {
+        var reportedAt = 0L
+        val result = OnlineImports.download(request.requestJson, cancel) { received, total ->
+            val now = System.nanoTime()
+            if (now - reportedAt >= 1_000_000_000L) {
+                reportedAt = now
+                reportProgress(request.itemId, received, total)
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        if (!result.optBoolean("success", false)) {
+            updateItem(request.itemId) { it.applyFailure(result) }
+            writeSnapshot(isRunning = true)
+            return
+        }
+        updateItem(request.itemId) {
+            it.status = "finalizing"
+            it.resolvedService = result.optString("service", "").ifEmpty { null }
+        }
+        writeSnapshot(isRunning = true)
+        val itemContext = currentCoroutineContext()
+        val filePath = outputPostProcessor.run(result) {
+            autoConvert(result.getString("file_path"), request.requestJson, itemContext)
+        }
+        currentCoroutineContext().ensureActive()
+        updateItem(request.itemId) {
+            it.status = "done"; it.progress = 1.0; it.filePath = filePath
+            it.alreadyExists = result.optBoolean("already_exists", false)
         }
         writeSnapshot(isRunning = true)
     }
@@ -620,34 +674,35 @@ class DownloadForegroundService : Service() {
                 val items = root.optJSONObject("items")
                 val progress = items?.optJSONObject(itemId)
                 if (progress != null) {
-                    val bytesReceived = progress.optLong("bytes_received", 0L)
-                    val bytesTotal = progress.optLong("bytes_total", 0L)
-                    val progressValue = if (bytesTotal > 0) bytesReceived.toDouble() / bytesTotal else 0.0
-                    updateItem(itemId) {
-                        it.progress = progressValue
-                        it.bytesReceived = bytesReceived
-                        it.bytesTotal = bytesTotal
-                    }
-                    if (bytesTotal > 0) {
-                        // Update fields + renotify directly -- this already runs
-                        // as an instance method inside the service, so there's
-                        // no need to round-trip through a self-addressed Intent
-                        // the way the companion updateNotification() helper does
-                        // for external callers.
-                        notifProgress = bytesReceived
-                        notifTotal = bytesTotal
-                        if (isRunning) {
-                            ensureWakeLock()
-                            getSystemService(NotificationManager::class.java)
-                                .notify(NOTIFICATION_ID, buildNotification())
-                        }
-                    }
-                    writeSnapshot(isRunning = true)
+                    reportProgress(itemId, progress.optLong("bytes_received", 0L), progress.optLong("bytes_total", 0L))
                 }
             } catch (_: Exception) {
             }
             delay(1000)
         }
+    }
+
+    private fun reportProgress(itemId: String, bytesReceived: Long, bytesTotal: Long) {
+        updateItem(itemId) {
+            it.progress = if (bytesTotal > 0) bytesReceived.toDouble() / bytesTotal else 0.0
+            it.bytesReceived = bytesReceived
+            it.bytesTotal = bytesTotal
+        }
+        if (bytesTotal > 0) {
+            // Update fields + renotify directly -- this already runs
+            // as an instance method inside the service, so there's
+            // no need to round-trip through a self-addressed Intent
+            // the way the companion updateNotification() helper does
+            // for external callers.
+            notifProgress = bytesReceived
+            notifTotal = bytesTotal
+            if (isRunning) {
+                ensureWakeLock()
+                getSystemService(NotificationManager::class.java)
+                    .notify(NOTIFICATION_ID, buildNotification())
+            }
+        }
+        writeSnapshot(isRunning = true)
     }
 
     private fun writeSnapshot(isRunning: Boolean) = synchronized(snapshotLock) {

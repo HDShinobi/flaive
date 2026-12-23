@@ -1480,4 +1480,72 @@ class AppLocalizationsVi extends AppLocalizations {
   String verdictCutoff(String value) {
     return 'Ngưỡng cắt $value';
   }
+
+  @override
+  String get importTitle => 'Nhập từ link';
+
+  @override
+  String get importHint => 'Link hoặc mã 1234-5678';
+
+  @override
+  String get importPaste => 'Dán và mở';
+
+  @override
+  String get importHelp =>
+      'Dán link Google Drive, transfer.it, Archive.org hoặc mã Downcode. Bài hát trong file .zip được liệt kê mà không cần tải cả file.';
+
+  @override
+  String get importLoading => 'Đang đọc danh sách bài...';
+
+  @override
+  String get importDownloadAll => 'Tải tất cả';
+
+  @override
+  String get importSelectAll => 'Chọn tất cả';
+
+  @override
+  String get importErrorGeneric => 'Không mở được link này';
+
+  @override
+  String get importErrorNetwork => 'Lỗi kết nối. Hãy thử lại.';
+
+  @override
+  String get importErrorNotFound =>
+      'Link hoặc mã không tồn tại, hoặc đã bị xoá.';
+
+  @override
+  String get importErrorPrivate =>
+      'Link này chưa công khai. Hãy nhờ chủ file bật chia sẻ cho bất kỳ ai có link.';
+
+  @override
+  String get importErrorQuota => 'File này đã hết lượt tải. Hãy thử lại sau.';
+
+  @override
+  String get importErrorExpired => 'Link này đã hết hạn.';
+
+  @override
+  String get importErrorPassword => 'Chưa hỗ trợ link có mật khẩu.';
+
+  @override
+  String get importErrorUnsupported => 'Chưa hỗ trợ loại link hoặc file này.';
+
+  @override
+  String get importErrorCorrupt => 'File bị hỏng hoặc không đầy đủ.';
+
+  @override
+  String get importErrorEmpty => 'Không tìm thấy bài hát nào.';
+
+  @override
+  String get importErrorNeedsArchive =>
+      'Hãy cài nguồn Archive.org trong Cài đặt để mở link này.';
+
+  @override
+  String importSongCount(int count) {
+    return '$count bài';
+  }
+
+  @override
+  String importSkipped(int count) {
+    return '$count mục không đọc được';
+  }
 }
