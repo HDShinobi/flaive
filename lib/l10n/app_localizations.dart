@@ -2786,6 +2786,12 @@ abstract class AppLocalizations {
   /// **'Light'**
   String get archiveQualityLight;
 
+  /// No description provided for @archiveStreamOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive.org lets you play this song but not download it'**
+  String get archiveStreamOnly;
+
   /// No description provided for @importTitle.
   ///
   /// In en, this message translates to:

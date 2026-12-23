@@ -1488,6 +1488,10 @@ class AppLocalizationsVi extends AppLocalizations {
   String get archiveQualityLight => 'Nhẹ';
 
   @override
+  String get archiveStreamOnly =>
+      'Archive.org chỉ cho nghe bài này, không cho tải';
+
+  @override
   String get importTitle => 'Nhập từ link';
 
   @override

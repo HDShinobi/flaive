@@ -6,6 +6,7 @@ import '../widgets/brand_mark.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lossless_music_download/l10n/app_localizations.dart';
 
+import '../models/installed_extension.dart';
 import '../models/download_progress.dart';
 import '../providers/download_queue_provider.dart';
 import '../providers/downloads_provider.dart';
@@ -140,6 +141,10 @@ class QueueScreen extends ConsumerWidget {
     );
   }
 
+  String? _extension(String? path) => path == null
+      ? null
+      : RegExp(r'\.([A-Za-z0-9]{2,5})$').firstMatch(path)?.group(1)?.toUpperCase();
+
   QueueItemView _viewOf(
     DownloadEntry e,
     AppLocalizations t,
@@ -148,10 +153,16 @@ class QueueScreen extends ConsumerWidget {
     final count = e.providersTried ?? 0;
     final source = (e.verificationService ?? e.service)?.trim();
     final imported = e.track.importSource != null;
+    final fromArchive =
+        (e.resolvedService ?? e.service) == kArchiveExtensionId;
     var error = imported
         ? importErrorText(t, e.errorType) ?? e.error
         : e.error;
-    if (e.status == 'failed' && count > 0) {
+    final streamOnly =
+        fromArchive && (error?.contains('allows streaming only') ?? false);
+    if (streamOnly) {
+      error = t.archiveStreamOnly;
+    } else if (e.status == 'failed' && count > 0) {
       final onlySource = count == 1 && source != null && source.isNotEmpty
           ? sourceNames[source] ?? source
           : null;
@@ -173,6 +184,9 @@ class QueueScreen extends ConsumerWidget {
         ].join(' · ');
       }
     }
+    // Both sides alike: the row compares them to tell a fallback.
+    String? name(String? id) =>
+        id == kArchiveExtensionId ? sourceNames[id] ?? id : id;
     return QueueItemView(
       progress: DownloadProgress(
         itemId: e.itemId,
@@ -187,10 +201,12 @@ class QueueScreen extends ConsumerWidget {
       error: error,
       alreadyInLibrary: e.alreadyInLibrary,
       replacedFakeHiRes: e.replacedFakeHiRes,
-      service: e.service,
+      service: name(e.service),
       resolvedService: imported && e.resolvedService != null
           ? importServiceName(e.resolvedService!)
-          : e.resolvedService,
+          : name(e.resolvedService),
+      // The badge names the item's best file; the chosen quality may differ.
+      format: fromArchive && e.status == 'done' ? _extension(e.filePath) : null,
     );
   }
 }

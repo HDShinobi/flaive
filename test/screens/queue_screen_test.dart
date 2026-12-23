@@ -42,10 +42,28 @@ class _FailedQueue extends DownloadQueueController {
   ];
 }
 
+class _ArchiveQueue extends DownloadQueueController {
+  @override
+  List<DownloadEntry> build() => [
+    DownloadEntry(
+      track: const Track(id: 'a/1.mp3', name: 'Locked', artists: 'Artist', audioQuality: 'MP3 184k'),
+      itemId: 'locked', status: 'failed', progress: 0, bytesReceived: 0,
+      error: 'Fallback stopped by archive-org: Archive.org allows streaming only for this item',
+      errorType: 'not_available', providersTried: 1, service: kArchiveExtensionId,
+    ),
+    DownloadEntry(
+      track: const Track(id: 'b/1.flac', name: 'Light', artists: 'Artist', audioQuality: 'FLAC'),
+      itemId: 'light', status: 'done', progress: 1, bytesReceived: 1,
+      service: kArchiveExtensionId, resolvedService: kArchiveExtensionId, filePath: '/m/01. Light.ogg',
+    ),
+  ];
+}
+
 class _Sources extends ExtensionsController {
   @override
   Future<List<InstalledExtension>> build() async => [
     InstalledExtension.fromJson({'id': 'qobuz', 'name': 'Qobuz Studio'}),
+    InstalledExtension.fromJson({'id': kArchiveExtensionId, 'name': 'Archive.org'}),
   ];
 }
 
@@ -70,6 +88,29 @@ void main() {
     expect(find.textContaining('Not found on 3 sources'), findsOneWidget);
     expect(find.textContaining('Connection failed · Tried Qobuz Studio'), findsOneWidget);
     expect(find.textContaining('expected 200s, received 30s · Tried 2 sources'), findsOneWidget);
+  });
+
+  testWidgets('Archive.org rows explain stream-only songs and show the saved format', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downloadQueueProvider.overrideWith(_ArchiveQueue.new),
+          downloadsProvider.overrideWith((ref) => Stream.value([])),
+          extensionsProvider.overrideWith(_Sources.new),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: QueueScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('lets you play this song but not download it'), findsOneWidget);
+    expect(find.textContaining('Fallback stopped'), findsNothing);
+    expect(find.text('OGG'), findsOneWidget);
+    expect(find.text('FLAC'), findsNothing);
+    expect(find.text('Downloaded via Archive.org'), findsOneWidget);
   });
 
   testWidgets('empty queue disables pause and opens the Search branch', (

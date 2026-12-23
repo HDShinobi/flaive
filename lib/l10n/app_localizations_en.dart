@@ -1504,6 +1504,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get archiveQualityLight => 'Light';
 
   @override
+  String get archiveStreamOnly =>
+      'Archive.org lets you play this song but not download it';
+
+  @override
   String get importTitle => 'Import from link';
 
   @override

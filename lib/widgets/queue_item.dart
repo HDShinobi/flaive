@@ -180,7 +180,7 @@ class QueueItem extends ConsumerWidget {
                     context,
                   ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
                 ),
-                if (view.track?.qualityBadge case final quality?) ...[
+                if (view.format ?? view.track?.qualityBadge case final quality?) ...[
                   const SizedBox(height: 4),
                   Container(
                     key: const Key('qualityBadge'),

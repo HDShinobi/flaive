@@ -762,6 +762,7 @@
   "@verdictCutoff": {"placeholders": {"value": {"type": "String"}}},
   "archiveQualityHigh": "High",
   "archiveQualityLight": "Light",
+  "archiveStreamOnly": "Archive.org lets you play this song but not download it",
   "importTitle": "Import from link",
   "importHint": "Link or 1234-5678 code",
   "importPaste": "Paste and open",

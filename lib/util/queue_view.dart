@@ -20,6 +20,9 @@ class QueueItemView {
   final String? service;
   final String? resolvedService;
 
+  /// Format of the saved file, when it can differ from the track's own badge.
+  final String? format;
+
   const QueueItemView({
     required this.progress,
     this.track,
@@ -31,6 +34,7 @@ class QueueItemView {
     this.replacedFakeHiRes = false,
     this.service,
     this.resolvedService,
+    this.format,
   });
 }
 

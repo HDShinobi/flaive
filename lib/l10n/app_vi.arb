@@ -720,6 +720,7 @@
   "@verdictCutoff": {"placeholders": {"value": {"type": "String"}}},
   "archiveQualityHigh": "Cao",
   "archiveQualityLight": "Nhẹ",
+  "archiveStreamOnly": "Archive.org chỉ cho nghe bài này, không cho tải",
   "importTitle": "Nhập từ link",
   "importHint": "Link hoặc mã 1234-5678",
   "importPaste": "Dán và mở",
