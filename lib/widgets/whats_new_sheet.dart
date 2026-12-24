@@ -11,8 +11,9 @@ import 'whats_new_picture.dart';
 Future<void> showWhatsNew(
   BuildContext context,
   WidgetRef ref,
-  WhatsNewEntry entry,
-) async {
+  WhatsNewEntry entry, {
+  void Function(ModalRoute<void> route)? onOpened,
+}) async {
   final store = ref.read(whatsNewStoreProvider);
   await showModalBottomSheet<void>(
     context: context,
@@ -21,10 +22,14 @@ Future<void> showWhatsNew(
     useSafeArea: true,
     showDragHandle: true,
     constraints: const BoxConstraints(maxWidth: 640),
-    builder: (_) => FractionallySizedBox(
-      heightFactor: 0.84,
-      child: WhatsNewSheet(entry: entry),
-    ),
+    builder: (context) {
+      onOpened?.call(ModalRoute.of<void>(context)!);
+      onOpened = null;
+      return FractionallySizedBox(
+        heightFactor: 0.84,
+        child: WhatsNewSheet(entry: entry),
+      );
+    },
   );
   await store.markSeen(entry.version);
 }

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lossless_music_download/main.dart';
@@ -22,11 +25,10 @@ class _SeenOnboarding extends OnboardingSeenNotifier {
 }
 
 class _GrantBridge extends BackendBridge {
+  _GrantBridge(this.extensionSessionGrantEvents);
+
   @override
-  Stream<ExtensionSessionGrantEvent> get extensionSessionGrantEvents =>
-      Stream.value(
-        const ExtensionSessionGrantEvent(extensionId: 'test', success: true),
-      );
+  final Stream<ExtensionSessionGrantEvent> extensionSessionGrantEvents;
 }
 
 Future<void> _pumpApp(
@@ -54,6 +56,7 @@ Future<void> _pumpApp(
 
 void main() {
   const url = 'https://transfer.it/t/abc';
+  const grant = ExtensionSessionGrantEvent(extensionId: 'test', success: true);
   const key = 'whats_new_last_seen';
   final title = find.text('Có gì mới');
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -85,7 +88,7 @@ void main() {
   testWidgets('early grant defers the release without marking it seen', (
     tester,
   ) async {
-    await _pumpApp(tester, bridge: _GrantBridge());
+    await _pumpApp(tester, bridge: _GrantBridge(Stream.value(grant)));
     expect(title, findsNothing);
     expect((await SharedPreferences.getInstance()).containsKey(key), isFalse);
   });
@@ -99,6 +102,68 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(title, findsNothing);
     expect(find.byType(OnlineImportScreen), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getString(key), '0.16.0');
+  });
+
+  testWidgets('incoming import removes only the sheet below a root dialog', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    showDialog<void>(
+      context: tester.element(title),
+      useRootNavigator: true,
+      builder: (_) => const AlertDialog(title: Text('Verification help')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Verification help'), findsOneWidget);
+    expect(title, findsOneWidget);
+
+    ShareIntentService().injectUrl(url);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(title, findsNothing);
+    expect(find.text('Verification help'), findsOneWidget);
+    expect(find.byType(OnlineImportScreen), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getString(key), '0.16.0');
+  });
+
+  testWidgets('import during version read defers the release without saving', (
+    tester,
+  ) async {
+    final version = Completer<String>();
+    await _pumpApp(tester, version: () => version.future);
+    ShareIntentService().injectUrl(url);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(OnlineImportScreen), findsOneWidget);
+    version.complete('0.16.0');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(title, findsNothing);
+    expect((await SharedPreferences.getInstance()).containsKey(key), isFalse);
+  });
+
+  testWidgets('grant during version read defers the release without saving', (
+    tester,
+  ) async {
+    final grants = StreamController<ExtensionSessionGrantEvent>();
+    addTearDown(grants.close);
+    final version = Completer<String>();
+    await _pumpApp(
+      tester,
+      bridge: _GrantBridge(grants.stream),
+      version: () => version.future,
+    );
+    grants.add(grant);
+    await tester.pump();
+    version.complete('0.16.0');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(title, findsNothing);
+    expect((await SharedPreferences.getInstance()).containsKey(key), isFalse);
   });
 
   testWidgets('version failure leaves search usable', (tester) async {

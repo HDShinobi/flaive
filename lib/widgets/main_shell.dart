@@ -11,6 +11,7 @@ import '../providers/extensions_provider.dart';
 import '../providers/onboarding_provider.dart';
 import '../providers/search_provider.dart';
 import '../providers/whats_new_provider.dart';
+import '../services/app_log.dart';
 import '../services/backend_bridge.dart';
 import '../services/update_checker.dart';
 import '../theme/app_tokens.dart';
@@ -38,7 +39,8 @@ class _MainShellState extends ConsumerState<MainShell> {
   Timer? _verificationHelpTimer;
   String? _handledInitialUrl;
   bool _receivedGrant = false;
-  bool _launchSheetOpen = false;
+  bool _handledSharedUrl = false;
+  ModalRoute<void>? _launchSheetRoute;
 
   // Opens the browser challenge for the extension a failed download actually
   // needs (backend-reported, not the user-chosen source), throttles duplicate
@@ -73,6 +75,13 @@ class _MainShellState extends ConsumerState<MainShell> {
         });
       }
       return pending != null;
+    }).catchError((Object error) {
+      AppLog.instance.add(
+        LogLevel.warning,
+        'Launch',
+        'openedFromLink failed: $error',
+      );
+      return false;
     });
     _shareSub = svc.sharedUrlStream.listen((url) {
       if (!mounted) return;
@@ -105,13 +114,17 @@ class _MainShellState extends ConsumerState<MainShell> {
       onboardingSeen: ref.read(onboardingSeenProvider),
       lastSeen: lastSeen,
     );
-    if (entry == null) return;
+    if (entry == null || _handledSharedUrl || _receivedGrant) return;
 
-    _launchSheetOpen = true;
     try {
-      await showWhatsNew(context, ref, entry);
+      await showWhatsNew(
+        context,
+        ref,
+        entry,
+        onOpened: (route) => _launchSheetRoute = route,
+      );
     } finally {
-      _launchSheetOpen = false;
+      _launchSheetRoute = null;
     }
   }
 
@@ -180,10 +193,10 @@ class _MainShellState extends ConsumerState<MainShell> {
   }
 
   Future<void> _handleSharedUrl(String shared) async {
-    // showWhatsNew can still be saving after the sheet has been dismissed.
-    if (_launchSheetOpen && ModalRoute.isCurrentOf(context) == false) {
-      _launchSheetOpen = false;
-      Navigator.of(context, rootNavigator: true).pop();
+    _handledSharedUrl = true;
+    final route = _launchSheetRoute;
+    if (route != null && route.isActive) {
+      route.navigator?.removeRoute(route);
     }
     final url = firstWebLink(shared) ?? shared;
     widget.shell.goBranch(0, initialLocation: widget.shell.currentIndex == 0);
