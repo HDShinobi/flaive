@@ -80,68 +80,91 @@ class _WhatsNewSheetState extends State<WhatsNewSheet> {
         const SizedBox(height: AppSpace.lg),
       ],
     );
-    Widget inset(Widget child, [double side = AppSpace.lg]) => Padding(
-      padding: EdgeInsets.symmetric(horizontal: side),
-      child: child,
-    );
-
     return SafeArea(
       top: false,
       minimum: const EdgeInsets.only(bottom: AppSpace.lg),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // Leave 304 logical pixels for the illustrated track tiles at 320.
-          final pictureInset = constraints.maxWidth < 304 + 2 * AppSpace.lg
-              ? AppSpace.sm
-              : AppSpace.lg;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      inset(header),
-                      for (final (index, card) in entry.cards.indexed) ...[
-                        if (index > 0) const SizedBox(height: AppSpace.xl),
-                        inset(
-                          Row(
-                            children: [
-                              Icon(card.icon, color: colors.primary),
-                              const SizedBox(width: AppSpace.sm),
-                              Expanded(
-                                child: Text(
-                                  card.title(t),
-                                  style: AppText.section,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: AppSpace.sm),
-                        inset(Text(card.body(t), style: AppText.body)),
-                        if (card.picture case final picture?) ...[
-                          const SizedBox(height: AppSpace.md),
-                          inset(WhatsNewPictureView(picture), pictureInset),
-                        ],
-                      ],
-                      if (entry.extraLine case final extraLine?) ...[
-                        const SizedBox(height: AppSpace.md),
-                        inset(Text(extraLine(t), style: AppText.body)),
-                      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    header,
+                    for (final card in entry.cards) ...[
+                      _FeatureCard(card),
+                      const SizedBox(height: AppSpace.lg),
                     ],
-                  ),
+                    if (entry.extraLine case final extraLine?)
+                      Text(
+                        extraLine(t),
+                        textAlign: TextAlign.center,
+                        style: AppText.body.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              const SizedBox(height: AppSpace.sm),
-              inset(
-                FilledButton(onPressed: _close, child: Text(t.whatsNewDone)),
+            ),
+            const SizedBox(height: AppSpace.md),
+            FilledButton(onPressed: _close, child: Text(t.whatsNewDone)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One feature in its own frame, so neighbouring features stay apart.
+class _FeatureCard extends StatelessWidget {
+  const _FeatureCard(this.card);
+
+  final WhatsNewCard card;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final tokens = context.tokens;
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: tokens.surface3,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(AppSpace.sm),
+                decoration: BoxDecoration(
+                  color: tokens.accentSoft,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: Icon(card.icon, size: 20, color: colors.primary),
               ),
+              const SizedBox(width: AppSpace.md),
+              Expanded(child: Text(card.title(t), style: AppText.section)),
             ],
-          );
-        },
+          ),
+          const SizedBox(height: AppSpace.sm),
+          Text(
+            card.body(t),
+            style: AppText.body.copyWith(color: colors.onSurfaceVariant),
+          ),
+          if (card.picture case final picture?) ...[
+            const SizedBox(height: AppSpace.md),
+            WhatsNewPictureView(picture),
+          ],
+        ],
       ),
     );
   }

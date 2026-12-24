@@ -36,6 +36,7 @@ class WhatsNewPictureView extends StatelessWidget {
                         isEmpty: true,
                         decoration: InputDecoration(
                           hintText: t.importHint,
+                          hintMaxLines: 1,
                           prefixIcon: const Icon(Icons.link),
                           border: OutlineInputBorder(borderRadius: radius),
                         ),
@@ -47,17 +48,7 @@ class WhatsNewPictureView extends StatelessWidget {
                         name: 'Blue Hour',
                         artists: 'Hi-Res Trio',
                       ),
-                      qualityHint: 'FLAC 24/96',
-                      showPreview: false,
-                      onDownload: () {},
-                    ),
-                    TrackTile(
-                      track: const Track(
-                        id: 'night-train',
-                        name: 'Night Train',
-                        artists: 'Hi-Res Trio',
-                      ),
-                      qualityHint: 'FLAC 16/44.1',
+                      qualityHint: 'FLAC',
                       showPreview: false,
                       onDownload: () {},
                     ),

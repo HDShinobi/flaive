@@ -86,19 +86,31 @@ void main() {
     return store;
   }
 
-  testWidgets('sheet content has 16 logical pixels on each side', (
+  testWidgets('each feature sits in its own frame inside 16 px margins', (
     tester,
   ) async {
     await open(tester);
     final bounds = tester.getRect(sheet);
     final t = AppLocalizations.of(tester.element(sheet));
-    for (final child in [
-      find.text(t.whatsNewImportBody),
-      find.byType(FilledButton),
-    ]) {
-      final rect = tester.getRect(child);
+    Finder frameOf(String body) => find
+        .ancestor(of: find.text(body), matching: find.byType(Container))
+        .first;
+    final first = tester.getRect(frameOf(t.whatsNewImportBody));
+    final second = tester.getRect(frameOf(t.whatsNewTagsBody));
+    for (final rect in [first, second, tester.getRect(find.byType(FilledButton))]) {
       expect(rect.left - bounds.left, 16);
       expect(bounds.right - rect.right, 16);
+    }
+    expect(second.top - first.bottom, 16);
+    for (final (frame, title, index) in [
+      (first, t.whatsNewImportTitle, 0),
+      (second, t.whatsNewTagsTitle, 1),
+    ]) {
+      for (final child in [find.text(title), picture.at(index)]) {
+        final rect = tester.getRect(child);
+        expect(frame.contains(rect.topLeft), isTrue);
+        expect(frame.contains(rect.bottomRight), isTrue);
+      }
     }
   });
 
