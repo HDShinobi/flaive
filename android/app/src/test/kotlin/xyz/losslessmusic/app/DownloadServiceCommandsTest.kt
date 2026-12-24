@@ -9,6 +9,15 @@ import org.junit.Test
 import kotlin.coroutines.ContinuationInterceptor
 
 class DownloadServiceCommandsTest {
+    @Test fun batchesAreTakenOnceByToken() {
+        val batches = PendingDownloadBatches()
+        val first = batches.put("first")
+        val second = batches.put("second")
+        assertEquals("second", batches.take(second))
+        assertEquals(null, batches.take(second))
+        assertEquals("first", batches.take(first))
+    }
+
     @Test fun laterCommandsWaitForStartupAndStoppedSnapshot() = runBlocking {
         val dispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
         val commands = DownloadServiceCommands(this, dispatcher)

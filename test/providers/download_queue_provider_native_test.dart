@@ -80,6 +80,34 @@ class _FakeNativeWorker extends NativeDownloadWorker {
   Future<void> stop() async {}
 }
 
+class _ThrowingWorker extends _FakeNativeWorker {
+  int polls = 0;
+
+  @override
+  Future<void> start(List<Map<String, dynamic>> requests, {required String runId,
+      Map<String, dynamic> settings = const {}}) async {
+    startedBatches.add(requests);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    throw StateError('start failed');
+  }
+
+  @override
+  Future<NativeWorkerSnapshot?> getSnapshot() async {
+    polls++;
+    return null;
+  }
+}
+
+class _UnavailableOnce extends _FakeNativeWorker {
+  int checks = 0;
+
+  @override
+  bool get isAvailable {
+    if (++checks == 1) throw StateError('worker check failed');
+    return true;
+  }
+}
+
 class _PausedWorker extends _FakeNativeWorker {
   int pauses = 0;
   int resumes = 0;
@@ -175,6 +203,45 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  ProviderContainer queueContainer(_FakeNativeWorker worker) {
+    final c = ProviderContainer(overrides: [
+      backendBridgeProvider.overrideWithValue(_UnusedBridge()),
+      downloadDirPathProvider.overrideWithValue(Future.value('/fake/downloads')),
+      nativeDownloadWorkerProvider.overrideWithValue(worker),
+    ]);
+    addTearDown(c.dispose);
+    return c;
+  }
+
+  test('throwing start fails an import once without polling', () async {
+    final worker = _ThrowingWorker();
+    final c = queueContainer(worker);
+    await c.read(downloadQueueProvider.notifier).enqueue(
+      Track(id: 'import', name: 'Song', artists: 'Artist', importSource: {'type': 'drive'}),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    final entry = c.read(downloadQueueProvider).single;
+    expect(worker.startedBatches, hasLength(1));
+    expect(worker.polls, 0);
+    expect(entry.status, 'failed');
+    expect(entry.error, 'The background download service did not start');
+  });
+
+  test('unexpected queue error fails once and permits later enqueue', () async {
+    final worker = _UnavailableOnce();
+    final c = queueContainer(worker);
+    final queue = c.read(downloadQueueProvider.notifier);
+    await queue.enqueue(Track(id: 'first', name: 'First', artists: 'Artist'));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(worker.checks, 1);
+    expect(c.read(downloadQueueProvider).single.status, 'failed');
+    expect(c.read(downloadQueueProvider).single.error, contains('worker check failed'));
+    await queue.enqueue(Track(id: 'next', name: 'Next', artists: 'Artist'));
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    expect(worker.startedBatches, hasLength(1));
+    expect(c.read(downloadQueueProvider).firstWhere((e) => e.track.id == 'next').status, 'done');
   });
 
   test('native playlist target and completion history retain playlist name without automatic M3U', () async {

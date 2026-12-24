@@ -536,6 +536,14 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       } else {
         await _runDartFallback(admitted.first);
       }
+    } catch (e) {
+      printAppLog(LogLevel.error, 'Queue', 'Queue processing failed: $e');
+      if (!ref.mounted || _manualPaused) return;
+      final ids = queued.map((entry) => entry.itemId).toSet();
+      state = state.map((entry) {
+        if (entry.status != 'queued' || !ids.contains(entry.itemId)) return entry;
+        return entry.copyWith(status: 'failed', error: 'Could not process download: $e');
+      }).toList();
     } finally {
       _activeWorker = null;
       _isProcessing = false;
@@ -856,14 +864,20 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       final runId = 'run_${DateTime.now().microsecondsSinceEpoch}';
       printAppLog(LogLevel.debug, 'Queue', 'Starting native batch: ${requests.length} items');
       _activeWorker = worker;
-      await worker.start(requests, runId: runId, settings: {
+      final settings = <String, dynamic>{
         'concurrent_downloads': ref.read(simultaneousDownloadsProvider),
         'wifi_only': ref.read(wifiOnlyProvider),
         'is_paused': _manualPaused,
         // Notification labels come from the same selected locale as queue UI.
         ...ref.read(nativeQueueLabelsProvider),
-      });
-      if (_manualPaused) await worker.pause();
+      };
+      try {
+        await worker.start(requests, runId: runId, settings: settings);
+      } catch (e) {
+        printAppLog(LogLevel.error, 'Queue', 'Native worker start failed: $e');
+        fellBackToStartupTimeout = true;
+      }
+      if (!fellBackToStartupTimeout && _manualPaused) await worker.pause();
 
       // Poll until the native worker reports it's done with this run. If it
       // never even starts within 30s (matching upstream's startup timeout),
@@ -876,7 +890,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       // starts and a run that goes silent mid-flight (e.g. sustained
       // getSnapshot() exceptions).
       var lastSeenAt = DateTime.now();
-      while (ref.mounted) {
+      while (ref.mounted && !fellBackToStartupTimeout) {
         await Future<void>.delayed(const Duration(milliseconds: 500));
         if (!ref.mounted) return false;
         NativeWorkerSnapshot? snapshot;

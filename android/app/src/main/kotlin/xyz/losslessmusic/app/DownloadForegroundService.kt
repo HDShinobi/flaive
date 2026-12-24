@@ -34,9 +34,18 @@ import xyz.losslessmusic.app.importer.ImportCancel
 import xyz.losslessmusic.app.importer.OnlineImports
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
+
+internal class PendingDownloadBatches {
+    private val requests = ConcurrentHashMap<String, String>()
+
+    fun put(json: String): String = UUID.randomUUID().toString().also { requests[it] = json }
+
+    fun take(token: String): String? = requests.remove(token)
+}
 
 /**
  * Foreground service that keeps downloads running when the app is
@@ -64,7 +73,8 @@ class DownloadForegroundService : Service() {
         private const val ACTION_CANCEL = "xyz.losslessmusic.app.action.CANCEL"
         private const val EXTRA_ITEM_ID = "item_id"
         private const val ACTION_START_QUEUE = "xyz.losslessmusic.app.action.START_QUEUE"
-        private const val EXTRA_REQUESTS_JSON = "requests_json"
+        private const val EXTRA_BATCH_TOKEN = "batch_token"
+        private val pendingBatches = PendingDownloadBatches()
         private const val EXTRA_SETTINGS_JSON = "settings_json"
 
         @Volatile private var isRunning = false
@@ -100,14 +110,20 @@ class DownloadForegroundService : Service() {
         }
 
         fun startQueue(context: Context, requestsJson: String, settingsJson: String) {
-            val intent = Intent(context, DownloadForegroundService::class.java)
-                .setAction(ACTION_START_QUEUE)
-                .putExtra(EXTRA_REQUESTS_JSON, requestsJson)
-                .putExtra(EXTRA_SETTINGS_JSON, settingsJson)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            val token = pendingBatches.put(requestsJson)
+            try {
+                val intent = Intent(context, DownloadForegroundService::class.java)
+                    .setAction(ACTION_START_QUEUE)
+                    .putExtra(EXTRA_BATCH_TOKEN, token)
+                    .putExtra(EXTRA_SETTINGS_JSON, settingsJson)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (e: Throwable) {
+                pendingBatches.take(token)
+                throw e
             }
         }
 
@@ -324,11 +340,12 @@ class DownloadForegroundService : Service() {
     }
 
     private suspend fun startQueueInternal(intent: Intent) {
+        val requestsJson = pendingBatches.take(intent.getStringExtra(EXTRA_BATCH_TOKEN).orEmpty())
         // A second START_QUEUE never replaces a batch that is still running.
         if (workerJob?.isActive == true) return
         val parsed = withContext(Dispatchers.IO) {
             try {
-                val requests = parseRequests(intent.getStringExtra(EXTRA_REQUESTS_JSON) ?: "[]")
+                val requests = parseRequests(requestsJson ?: "[]")
                 val settings = runCatching {
                     JSONObject(intent.getStringExtra(EXTRA_SETTINGS_JSON) ?: "{}")
                 }.getOrElse { JSONObject() }
