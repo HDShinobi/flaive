@@ -95,11 +95,12 @@ class _WhatsNewSheetState extends State<WhatsNewSheet> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     header,
-                    for (final card in entry.cards) ...[
+                    for (final (index, card) in entry.cards.indexed) ...[
+                      if (index > 0) const SizedBox(height: AppSpace.lg),
                       _FeatureCard(card),
-                      const SizedBox(height: AppSpace.lg),
                     ],
-                    if (entry.extraLine case final extraLine?)
+                    if (entry.extraLine case final extraLine?) ...[
+                      const SizedBox(height: AppSpace.lg),
                       Text(
                         extraLine(t),
                         textAlign: TextAlign.center,
@@ -107,6 +108,7 @@ class _WhatsNewSheetState extends State<WhatsNewSheet> {
                           color: colors.onSurfaceVariant,
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),

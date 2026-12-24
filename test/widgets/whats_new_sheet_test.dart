@@ -95,6 +95,12 @@ void main() {
     Finder frameOf(String body) => find
         .ancestor(of: find.text(body), matching: find.byType(Container))
         .first;
+    for (final body in [t.whatsNewImportBody, t.whatsNewTagsBody]) {
+      final frame = tester.widget<Container>(frameOf(body));
+      final decoration = frame.decoration! as BoxDecoration;
+      expect(decoration.color, isNotNull);
+      expect(decoration.border, isNotNull);
+    }
     final first = tester.getRect(frameOf(t.whatsNewImportBody));
     final second = tester.getRect(frameOf(t.whatsNewTagsBody));
     for (final rect in [first, second, tester.getRect(find.byType(FilledButton))]) {
