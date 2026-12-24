@@ -2911,6 +2911,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 item could not be read} other{{count} items could not be read}}'**
   String importSkipped(int count);
+
+  /// No description provided for @whatsNewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s new'**
+  String get whatsNewTitle;
+
+  /// No description provided for @whatsNewNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get whatsNewNext;
+
+  /// No description provided for @whatsNewDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get whatsNewDone;
+
+  /// No description provided for @whatsNewPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page} of {total}'**
+  String whatsNewPage(int page, int total);
+
+  /// No description provided for @whatsNewImportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import music from a link'**
+  String get whatsNewImportTitle;
+
+  /// No description provided for @whatsNewImportBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a Google Drive, transfer.it or Downcode link to download its songs.'**
+  String get whatsNewImportBody;
+
+  /// No description provided for @whatsNewTagsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose tags for downloads'**
+  String get whatsNewTagsTitle;
+
+  /// No description provided for @whatsNewTagsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Decide what information is written to your music files.'**
+  String get whatsNewTagsBody;
+
+  /// No description provided for @whatsNewFixes.
+  ///
+  /// In en, this message translates to:
+  /// **'Bug fixes and better stability.'**
+  String get whatsNewFixes;
 }
 
 class _AppLocalizationsDelegate

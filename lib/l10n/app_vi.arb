@@ -742,5 +742,16 @@
   "importSongCount": "{count} bài",
   "@importSongCount": {"placeholders": {"count": {"type": "int"}}},
   "importSkipped": "{count} mục không đọc được",
-  "@importSkipped": {"placeholders": {"count": {"type": "int"}}}
+  "@importSkipped": {"placeholders": {"count": {"type": "int"}}},
+
+  "whatsNewTitle": "Có gì mới",
+  "whatsNewNext": "Tiếp theo",
+  "whatsNewDone": "Xong",
+  "whatsNewPage": "Trang {page}/{total}",
+  "@whatsNewPage": {"placeholders": {"page": {"type": "int"}, "total": {"type": "int"}}},
+  "whatsNewImportTitle": "Nhập nhạc từ link",
+  "whatsNewImportBody": "Dán link Google Drive, transfer.it hoặc Downcode để tải về máy.",
+  "whatsNewTagsTitle": "Chọn tag khi tải",
+  "whatsNewTagsBody": "Tự chọn thông tin ghi vào file nhạc.",
+  "whatsNewFixes": "Sửa lỗi và chạy ổn định hơn."
 }

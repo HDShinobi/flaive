@@ -1588,4 +1588,35 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get whatsNewTitle => 'What\'s new';
+
+  @override
+  String get whatsNewNext => 'Next';
+
+  @override
+  String get whatsNewDone => 'Done';
+
+  @override
+  String whatsNewPage(int page, int total) {
+    return 'Page $page of $total';
+  }
+
+  @override
+  String get whatsNewImportTitle => 'Import music from a link';
+
+  @override
+  String get whatsNewImportBody =>
+      'Paste a Google Drive, transfer.it or Downcode link to download its songs.';
+
+  @override
+  String get whatsNewTagsTitle => 'Choose tags for downloads';
+
+  @override
+  String get whatsNewTagsBody =>
+      'Decide what information is written to your music files.';
+
+  @override
+  String get whatsNewFixes => 'Bug fixes and better stability.';
 }

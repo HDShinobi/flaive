@@ -1558,4 +1558,34 @@ class AppLocalizationsVi extends AppLocalizations {
   String importSkipped(int count) {
     return '$count mục không đọc được';
   }
+
+  @override
+  String get whatsNewTitle => 'Có gì mới';
+
+  @override
+  String get whatsNewNext => 'Tiếp theo';
+
+  @override
+  String get whatsNewDone => 'Xong';
+
+  @override
+  String whatsNewPage(int page, int total) {
+    return 'Trang $page/$total';
+  }
+
+  @override
+  String get whatsNewImportTitle => 'Nhập nhạc từ link';
+
+  @override
+  String get whatsNewImportBody =>
+      'Dán link Google Drive, transfer.it hoặc Downcode để tải về máy.';
+
+  @override
+  String get whatsNewTagsTitle => 'Chọn tag khi tải';
+
+  @override
+  String get whatsNewTagsBody => 'Tự chọn thông tin ghi vào file nhạc.';
+
+  @override
+  String get whatsNewFixes => 'Sửa lỗi và chạy ổn định hơn.';
 }

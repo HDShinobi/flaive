@@ -784,5 +784,16 @@
   "importSongCount": "{count, plural, =1{1 song} other{{count} songs}}",
   "@importSongCount": {"placeholders": {"count": {"type": "int"}}},
   "importSkipped": "{count, plural, =1{1 item could not be read} other{{count} items could not be read}}",
-  "@importSkipped": {"placeholders": {"count": {"type": "int"}}}
+  "@importSkipped": {"placeholders": {"count": {"type": "int"}}},
+
+  "whatsNewTitle": "What's new",
+  "whatsNewNext": "Next",
+  "whatsNewDone": "Done",
+  "whatsNewPage": "Page {page} of {total}",
+  "@whatsNewPage": {"placeholders": {"page": {"type": "int"}, "total": {"type": "int"}}},
+  "whatsNewImportTitle": "Import music from a link",
+  "whatsNewImportBody": "Paste a Google Drive, transfer.it or Downcode link to download its songs.",
+  "whatsNewTagsTitle": "Choose tags for downloads",
+  "whatsNewTagsBody": "Decide what information is written to your music files.",
+  "whatsNewFixes": "Bug fixes and better stability."
 }
