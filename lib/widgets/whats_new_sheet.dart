@@ -26,7 +26,7 @@ Future<void> showWhatsNew(
     barrierOnTapHint: labels.scrimOnTapHint(labels.bottomSheetLabel),
     modalBarrierColor: Theme.of(context).bottomSheetTheme.modalBarrierColor,
     isScrollControlled: false,
-    scrollControlDisabledMaxHeightRatio: 0.84,
+    scrollControlDisabledMaxHeightRatio: 0.92,
     useSafeArea: true,
     showDragHandle: true,
     constraints: const BoxConstraints(maxWidth: 640),

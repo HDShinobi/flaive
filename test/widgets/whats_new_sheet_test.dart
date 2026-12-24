@@ -175,7 +175,7 @@ void main() {
         final buttonPosition = tester.getCenter(button);
         expect(
           tester.getSize(find.byType(BottomSheet)).height,
-          closeTo(size.height * 0.84, 0.01),
+          closeTo(size.height * 0.92, 0.01),
         );
         final line = find.text(t.whatsNewFixes);
         expect(line.hitTestable(), findsNothing);
@@ -210,7 +210,8 @@ void main() {
   });
 
   testWidgets('0.16.0 fits on one page in vertical order', (tester) async {
-    // Ahem wraps the release copy and picture labels onto extra lines.
+    // Ahem wraps the release copy and picture labels onto extra lines. Loaded
+    // fonts stay registered, so keep this test last in the file.
     await tester.runAsync(() async {
       final sdk = Platform.environment['FLUTTER_ROOT']!;
       final roboto = File(
@@ -225,6 +226,12 @@ void main() {
     });
     const size = Size(411, 915);
     setViewSize(tester, size);
+    // Status bar and gesture bar of a real phone, in logical pixels.
+    final ratio = tester.view.devicePixelRatio;
+    final insets = FakeViewPadding(top: 52 * ratio, bottom: 24 * ratio);
+    addTearDown(tester.view.reset);
+    tester.view.padding = insets;
+    tester.view.viewPadding = insets;
     await open(tester);
     expect(find.byType(PageView), findsNothing);
     expect(find.text('Tiếp theo'), findsNothing);
@@ -256,7 +263,7 @@ void main() {
     expect(tester.state<ScrollableState>(scroll).position.maxScrollExtent, 0);
     expect(
       tester.getSize(find.byType(BottomSheet)).height,
-      lessThan(size.height * 0.84),
+      lessThan(size.height * 0.92),
     );
   });
 }
