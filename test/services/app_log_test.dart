@@ -19,6 +19,24 @@ void main() {
     expect(redactLogText(other), other);
   });
 
+  test('redacts shared links wrapped in a redirect address', () {
+    for (final link in [
+      'https://transfer.it/t/AbCdEf123456',
+      'https://www.drive.google.com/open?id=abcdefghij12',
+      'https://downcode.org/1234-5678',
+    ]) {
+      final encoded = Uri.encodeComponent(link);
+      for (final wrapped in [link, encoded, Uri.encodeComponent(encoded)]) {
+        expect(redactLogText('from https://www.google.com/url?q=$wrapped&sa=D end'),
+            'from https://www.google.com/[REDACTED] end');
+        expect(redactLogText('https://l.facebook.com/l.php?u=$wrapped'),
+            'https://l.facebook.com/[REDACTED]');
+      }
+    }
+    const other = 'https://www.google.com/url?q=https://nottransfer.it/foo';
+    expect(redactLogText(other), other);
+  });
+
   test('keeps the last 1000 entries in chronological order', () {
     final log = AppLog();
     for (var i = 0; i < 1002; i++) {
