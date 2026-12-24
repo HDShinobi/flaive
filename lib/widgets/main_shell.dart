@@ -5,17 +5,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../l10n/app_localizations.dart';
+import '../models/whats_new.dart';
 import '../providers/download_queue_provider.dart';
 import '../providers/extensions_provider.dart';
+import '../providers/onboarding_provider.dart';
 import '../providers/search_provider.dart';
+import '../providers/whats_new_provider.dart';
 import '../services/backend_bridge.dart';
 import '../services/update_checker.dart';
 import '../theme/app_tokens.dart';
+import '../util/launch_sequence.dart';
 import '../utils/extension_auth_launcher.dart';
 import '../utils/extension_verification_coordinator.dart';
 import '../vendor/spotiflac/share_intent_service.dart';
 import '../utils/import_link.dart';
 import 'update_dialog.dart';
+import 'whats_new_sheet.dart';
 
 class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key, required this.shell});
@@ -32,6 +37,8 @@ class _MainShellState extends ConsumerState<MainShell> {
   // after a delay; cancelled once a grant arrives or the shell is disposed.
   Timer? _verificationHelpTimer;
   String? _handledInitialUrl;
+  bool _receivedGrant = false;
+  bool _launchSheetOpen = false;
 
   // Opens the browser challenge for the extension a failed download actually
   // needs (backend-reported, not the user-chosen source), throttles duplicate
@@ -56,8 +63,8 @@ class _MainShellState extends ConsumerState<MainShell> {
         .listen(_onSessionGrantCompleted);
 
     final svc = ShareIntentService();
-    svc.initialize().then((_) {
-      if (!mounted) return;
+    final initialLink = svc.initialize().then((_) {
+      if (!mounted) return false;
       final pending = svc.consumePendingUrl();
       if (pending != null) {
         _handledInitialUrl = pending;
@@ -65,6 +72,7 @@ class _MainShellState extends ConsumerState<MainShell> {
           if (mounted) _handleSharedUrl(pending);
         });
       }
+      return pending != null;
     });
     _shareSub = svc.sharedUrlStream.listen((url) {
       if (!mounted) return;
@@ -75,10 +83,36 @@ class _MainShellState extends ConsumerState<MainShell> {
       _handleSharedUrl(url);
     });
 
-    // One-time startup check for a newer release (fire-and-forget; silent on
-    // failure or when already up to date).
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeCheckForUpdate());
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeRequestNotificationPermission());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(runLaunchSequence(
+        openedFromLink: () async => await initialLink || _receivedGrant,
+        showWhatsNew: _maybeShowWhatsNew,
+        requestNotifications: _maybeRequestNotificationPermission,
+        checkForUpdate: _maybeCheckForUpdate,
+      ));
+    });
+  }
+
+  Future<void> _maybeShowWhatsNew() async {
+    if (!mounted || !ref.read(whatsNewLaunchClaimProvider).claim()) return;
+    final version = await ref.read(readAppVersionProvider)();
+    if (!mounted) return;
+    final lastSeen = await ref.read(whatsNewStoreProvider).lastSeen();
+    if (!mounted) return;
+    final entry = whatsNewToShow(
+      version: version,
+      onboardingSeen: ref.read(onboardingSeenProvider),
+      lastSeen: lastSeen,
+    );
+    if (entry == null) return;
+
+    _launchSheetOpen = true;
+    try {
+      await showWhatsNew(context, ref, entry);
+    } finally {
+      _launchSheetOpen = false;
+    }
   }
 
   Future<void> _maybeCheckForUpdate() async {
@@ -127,6 +161,7 @@ class _MainShellState extends ConsumerState<MainShell> {
   }
 
   void _onSessionGrantCompleted(ExtensionSessionGrantEvent event) {
+    _receivedGrant = true;
     _verificationHelpTimer?.cancel();
     _verification.onGrantCompleted(
       event.extensionId,
@@ -145,6 +180,11 @@ class _MainShellState extends ConsumerState<MainShell> {
   }
 
   Future<void> _handleSharedUrl(String shared) async {
+    // showWhatsNew can still be saving after the sheet has been dismissed.
+    if (_launchSheetOpen && ModalRoute.isCurrentOf(context) == false) {
+      _launchSheetOpen = false;
+      Navigator.of(context, rootNavigator: true).pop();
+    }
     final url = firstWebLink(shared) ?? shared;
     widget.shell.goBranch(0, initialLocation: widget.shell.currentIndex == 0);
     if (!context.mounted) return;

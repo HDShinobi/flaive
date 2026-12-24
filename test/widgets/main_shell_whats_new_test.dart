@@ -1,0 +1,117 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lossless_music_download/main.dart';
+import 'package:lossless_music_download/models/installed_extension.dart';
+import 'package:lossless_music_download/providers/extensions_provider.dart';
+import 'package:lossless_music_download/providers/onboarding_provider.dart';
+import 'package:lossless_music_download/providers/whats_new_provider.dart';
+import 'package:lossless_music_download/screens/online_import_screen.dart';
+import 'package:lossless_music_download/screens/search_screen.dart';
+import 'package:lossless_music_download/services/backend_bridge.dart';
+import 'package:lossless_music_download/vendor/spotiflac/share_intent_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeExtensionsController extends ExtensionsController {
+  @override
+  Future<List<InstalledExtension>> build() async => const [];
+}
+
+class _SeenOnboarding extends OnboardingSeenNotifier {
+  @override
+  bool build() => true;
+}
+
+class _GrantBridge extends BackendBridge {
+  @override
+  Stream<ExtensionSessionGrantEvent> get extensionSessionGrantEvents =>
+      Stream.value(
+        const ExtensionSessionGrantEvent(extensionId: 'test', success: true),
+      );
+}
+
+Future<void> _pumpApp(
+  WidgetTester tester, {
+  BackendBridge? bridge,
+  Future<String> Function()? version,
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        extensionsProvider.overrideWith(_FakeExtensionsController.new),
+        onboardingSeenProvider.overrideWith(_SeenOnboarding.new),
+        readAppVersionProvider.overrideWithValue(
+          version ?? () async => '0.16.0',
+        ),
+        if (bridge != null) backendBridgeProvider.overrideWithValue(bridge),
+      ],
+      child: const MyApp(),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
+void main() {
+  const url = 'https://transfer.it/t/abc';
+  const key = 'whats_new_last_seen';
+  final title = find.text('Có gì mới');
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+  tearDown(() {
+    ShareIntentService().consumePendingUrl();
+  });
+
+  testWidgets('shows unseen release on launch', (tester) async {
+    await _pumpApp(tester);
+    expect(title, findsOneWidget);
+  });
+
+  testWidgets('skips a release already seen', (tester) async {
+    SharedPreferences.setMockInitialValues({key: '0.16.0'});
+    await _pumpApp(tester);
+    expect(title, findsNothing);
+  });
+
+  testWidgets('pending import defers the release without marking it seen', (
+    tester,
+  ) async {
+    ShareIntentService().injectUrl(url);
+    await _pumpApp(tester);
+    expect(title, findsNothing);
+    expect(find.byType(OnlineImportScreen), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).containsKey(key), isFalse);
+  });
+
+  testWidgets('early grant defers the release without marking it seen', (
+    tester,
+  ) async {
+    await _pumpApp(tester, bridge: _GrantBridge());
+    expect(title, findsNothing);
+    expect((await SharedPreferences.getInstance()).containsKey(key), isFalse);
+  });
+
+  testWidgets('incoming import closes the open release sheet', (tester) async {
+    await _pumpApp(tester);
+    expect(title, findsOneWidget);
+    ShareIntentService().injectUrl(url);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(title, findsNothing);
+    expect(find.byType(OnlineImportScreen), findsOneWidget);
+  });
+
+  testWidgets('version failure leaves search usable', (tester) async {
+    var attempted = false;
+    await _pumpApp(
+      tester,
+      version: () async {
+        attempted = true;
+        throw StateError('version unavailable');
+      },
+    );
+    expect(attempted, isTrue);
+    expect(find.byType(SearchScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
