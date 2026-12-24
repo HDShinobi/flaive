@@ -33,6 +33,11 @@ final _callbackValue = RegExp(
   caseSensitive: false,
 );
 final _url = RegExp(r'''https?://[^\s<>"']+''', caseSensitive: false);
+final _sharedLink = RegExp(
+  r'^https?://(?:www\.)?(?:transfer\.it|drive\.google\.com|docs\.google\.com|'
+  r'drive\.usercontent\.google\.com|downcode\.org)(?::\d+)?(?=[/?#])',
+  caseSensitive: false,
+);
 final _queryValue = RegExp(r'([?&#]([^=?&#/]+)=)[^&#\s]*');
 final _longUrlToken = RegExp(
   r'(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_-])',
@@ -67,6 +72,8 @@ String redactLogText(String text) {
     (match) => _isSensitiveKey(match[2]!) ? '${match[1]}$_redacted' : match[0]!,
   );
   result = result.replaceAllMapped(_url, (match) {
+    final shared = _sharedLink.firstMatch(match[0]!);
+    if (shared != null) return '${shared[0]}/$_redacted';
     final url = match[0]!.replaceAllMapped(_queryValue, (query) {
       var key = query[2]!;
       try {

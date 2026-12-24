@@ -4,6 +4,21 @@ import 'package:lossless_music_download/services/app_log.dart';
 import 'package:lossless_music_download/vendor/spotiflac/compat_logger.dart';
 
 void main() {
+  test('redacts shared links in sentences only on exact hosts', () {
+    for (final host in [
+      'transfer.it', 'www.DRIVE.google.com:8443', 'docs.google.com',
+      'drive.usercontent.google.com', 'downcode.org',
+    ]) {
+      final base = 'https://$host';
+      expect(redactLogText('from $base/file/id?x=1#secret to $base'),
+          'from $base/[REDACTED] to $base');
+      expect(redactLogText('$base?id=abc $base#abc'),
+          '$base/[REDACTED] $base/[REDACTED]');
+    }
+    const other = 'http://nottransfer.it/foo https://transfer.it.example.com/bar';
+    expect(redactLogText(other), other);
+  });
+
   test('keeps the last 1000 entries in chronological order', () {
     final log = AppLog();
     for (var i = 0; i < 1002; i++) {
