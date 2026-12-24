@@ -36,6 +36,20 @@ void main() {
     }
   });
 
+  test('redacts a shared link nested in any other address', () {
+    for (final host in ['google.com', 'www.google.com.vn', 'l.threads.com']) {
+      var target = 'https://transfer.it/t/AbCdEf123456';
+      for (var i = 0; i < 3; i++) {
+        expect(redactLogText('https://$host/?u=$target'), 'https://$host/[REDACTED]');
+        target = Uri.encodeComponent(target);
+      }
+      expect(redactLogText('https://$host/?u=https%3A%2F%2Ftransfer%2Eit%2Ft%2Fabc&bad=%E0%A4'),
+          'https://$host/[REDACTED]');
+    }
+    const other = 'https://example.com/?u=https://nottransfer.it/a&v=100%';
+    expect(redactLogText(other), other);
+  });
+
   test('keeps the last 1000 entries in chronological order', () {
     final log = AppLog();
     for (var i = 0; i < 1002; i++) {

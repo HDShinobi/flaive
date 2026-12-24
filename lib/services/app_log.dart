@@ -41,6 +41,12 @@ final _sharedLink = RegExp(
   r'lm?\.facebook\.com|l\.instagram\.com|l\.messenger\.com)(?::\d+)?(?=[/?#])',
   caseSensitive: false,
 );
+final _nestedSharedLink = RegExp(
+  r'//(?:www\.)?(?:transfer\.it|drive\.google\.com|docs\.google\.com|'
+  r'drive\.usercontent\.google\.com|downcode\.org)(?![\w.-])',
+  caseSensitive: false,
+);
+final _encodedLinkChar = RegExp(r'%(25|2[def]|3a)', caseSensitive: false);
 final _queryValue = RegExp(r'([?&#]([^=?&#/]+)=)[^&#\s]*');
 final _longUrlToken = RegExp(
   r'(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_-])',
@@ -77,6 +83,17 @@ String redactLogText(String text) {
   result = result.replaceAllMapped(_url, (match) {
     final shared = _sharedLink.firstMatch(match[0]!);
     if (shared != null) return '${shared[0]}/$_redacted';
+    // Any other page may carry the address in a parameter, encoded repeatedly.
+    // Only link punctuation is decoded, so malformed escapes cannot throw.
+    var nested = match[0]!.substring(match[0]!.indexOf('://') + 3);
+    final outerHost = nested.split(RegExp('[/?#]')).first;
+    for (var i = 0; i < 4; i++) {
+      if (_nestedSharedLink.hasMatch(nested)) {
+        return '${match[0]!.split('://').first}://$outerHost/$_redacted';
+      }
+      nested = nested.replaceAllMapped(_encodedLinkChar,
+          (m) => String.fromCharCode(int.parse(m[1]!, radix: 16)));
+    }
     final url = match[0]!.replaceAllMapped(_queryValue, (query) {
       var key = query[2]!;
       try {
