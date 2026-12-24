@@ -2918,23 +2918,11 @@ abstract class AppLocalizations {
   /// **'What\'s new'**
   String get whatsNewTitle;
 
-  /// No description provided for @whatsNewNext.
-  ///
-  /// In en, this message translates to:
-  /// **'Next'**
-  String get whatsNewNext;
-
   /// No description provided for @whatsNewDone.
   ///
   /// In en, this message translates to:
   /// **'Done'**
   String get whatsNewDone;
-
-  /// No description provided for @whatsNewPage.
-  ///
-  /// In en, this message translates to:
-  /// **'Page {page} of {total}'**
-  String whatsNewPage(int page, int total);
 
   /// No description provided for @whatsNewImportTitle.
   ///

@@ -1563,15 +1563,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get whatsNewTitle => 'Có gì mới';
 
   @override
-  String get whatsNewNext => 'Tiếp theo';
-
-  @override
   String get whatsNewDone => 'Xong';
-
-  @override
-  String whatsNewPage(int page, int total) {
-    return 'Trang $page/$total';
-  }
 
   @override
   String get whatsNewImportTitle => 'Nhập nhạc từ link';

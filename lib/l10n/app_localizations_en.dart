@@ -1593,15 +1593,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get whatsNewTitle => 'What\'s new';
 
   @override
-  String get whatsNewNext => 'Next';
-
-  @override
   String get whatsNewDone => 'Done';
-
-  @override
-  String whatsNewPage(int page, int total) {
-    return 'Page $page of $total';
-  }
 
   @override
   String get whatsNewImportTitle => 'Import music from a link';

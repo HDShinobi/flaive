@@ -745,10 +745,7 @@
   "@importSkipped": {"placeholders": {"count": {"type": "int"}}},
 
   "whatsNewTitle": "Có gì mới",
-  "whatsNewNext": "Tiếp theo",
   "whatsNewDone": "Xong",
-  "whatsNewPage": "Trang {page}/{total}",
-  "@whatsNewPage": {"placeholders": {"page": {"type": "int"}, "total": {"type": "int"}}},
   "whatsNewImportTitle": "Nhập nhạc từ link",
   "whatsNewImportBody": "Dán link Google Drive, transfer.it hoặc Downcode để tải về máy.",
   "whatsNewTagsTitle": "Chọn tag khi tải",

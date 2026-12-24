@@ -787,10 +787,7 @@
   "@importSkipped": {"placeholders": {"count": {"type": "int"}}},
 
   "whatsNewTitle": "What's new",
-  "whatsNewNext": "Next",
   "whatsNewDone": "Done",
-  "whatsNewPage": "Page {page} of {total}",
-  "@whatsNewPage": {"placeholders": {"page": {"type": "int"}, "total": {"type": "int"}}},
   "whatsNewImportTitle": "Import music from a link",
   "whatsNewImportBody": "Paste a Google Drive, transfer.it or Downcode link to download its songs.",
   "whatsNewTagsTitle": "Choose tags for downloads",

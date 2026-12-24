@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lossless_music_download/l10n/app_localizations.dart';
@@ -26,18 +29,13 @@ void main() {
   final entry = whatsNewEntries.singleWhere((e) => e.version == '0.16.0');
   final sheet = find.byType(WhatsNewSheet);
   final picture = find.byType(WhatsNewPictureView);
-  final next = find.text('Tiếp theo');
   final done = find.text('Xong');
-  final dots = find.descendant(
-    of: sheet,
-    matching: find.byWidgetPredicate(
-      (w) =>
-          w is Container &&
-          w.decoration is BoxDecoration &&
-          (w.decoration as BoxDecoration).shape == BoxShape.circle,
-    ),
-  );
   const fixes = 'Sửa lỗi và chạy ổn định hơn.';
+
+  void setViewSize(WidgetTester tester, Size size) {
+    tester.view.physicalSize = size * tester.view.devicePixelRatio;
+    addTearDown(tester.view.resetPhysicalSize);
+  }
 
   Future<_Store> open(
     WidgetTester tester, {
@@ -104,26 +102,6 @@ void main() {
     }
   });
 
-  testWidgets('Next during animation stops on card two of three', (
-    tester,
-  ) async {
-    final store = await open(
-      tester,
-      custom: WhatsNewEntry(
-        version: entry.version,
-        cards: [...entry.cards, entry.cards.first],
-      ),
-    );
-    await tester.tap(next);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 150));
-    await tester.tap(next);
-    await tester.pumpAndSettle();
-    expect(find.text('Chọn tag khi tải'), findsOneWidget);
-    expect(next, findsOneWidget);
-    expect(store.seen, isEmpty);
-  });
-
   testWidgets('failed markSeen logs a warning after dismissal', (tester) async {
     await open(tester, overrideStore: _ThrowingStore());
     await tester.binding.handlePopRoute();
@@ -136,34 +114,6 @@ void main() {
     expect(log.message, contains(entry.version));
   });
 
-  testWidgets('shows body before illustration and fixes only on last page', (
-    tester,
-  ) async {
-    await open(tester);
-    expect(find.text('FLAIVE 0.16.0'), findsOneWidget);
-    expect(
-      tester.getSemantics(find.text('Có gì mới')),
-      isSemantics(isHeader: true),
-    );
-    expect(find.semantics.byValue('Trang 1/2'), findsOneWidget);
-    expect(dots, findsNWidgets(2));
-    expect(find.text('Nhập nhạc từ link'), findsOneWidget);
-    expect(next, findsOneWidget);
-    expect(done, findsNothing);
-    expect(find.text(fixes), findsNothing);
-    final t = AppLocalizations.of(tester.element(sheet));
-    expect(
-      tester.getTopLeft(find.text(t.whatsNewImportBody)).dy,
-      lessThan(tester.getTopLeft(picture).dy),
-    );
-    await tester.tap(next);
-    await tester.pumpAndSettle();
-    expect(find.text('Chọn tag khi tải'), findsOneWidget);
-    expect(find.semantics.byValue('Trang 2/2'), findsOneWidget);
-    expect(find.text(fixes), findsOneWidget);
-    expect(done, findsOneWidget);
-  });
-
   for (final action in ['done', 'drag', 'back', 'barrier', 'double tap']) {
     testWidgets('$action closes only the sheet and records once', (
       tester,
@@ -173,10 +123,6 @@ void main() {
       switch (action) {
         case 'done':
         case 'double tap':
-          await tester.tap(next);
-          await tester.pumpAndSettle();
-          expect(find.text('Chọn tag khi tải'), findsOneWidget);
-          expect(store.seen, isEmpty);
           await tester.tap(done);
           if (action == 'double tap') {
             await tester.tapAt(tester.getCenter(done));
@@ -211,7 +157,7 @@ void main() {
     expect(find.semantics.byLabel(RegExp('Blue Hour')), findsNothing);
     await tester.tapAt(tester.getCenter(track));
     await tester.pumpAndSettle();
-    expect(next, findsOneWidget);
+    expect(done, findsOneWidget);
     expect(store.seen, isEmpty);
   });
 
@@ -220,15 +166,25 @@ void main() {
       testWidgets('$locale $size keeps actions reachable at 2x', (
         tester,
       ) async {
-        await tester.binding.setSurfaceSize(size);
-        addTearDown(() => tester.binding.setSurfaceSize(null));
+        setViewSize(tester, size);
         await open(tester, locale: locale, scale: 2);
         final t = AppLocalizations.of(tester.element(sheet));
         expect(tester.takeException(), isNull);
-        await tester.tap(find.text(t.whatsNewNext).hitTestable());
+        final button = find.text(t.whatsNewDone).hitTestable();
+        expect(button, findsOneWidget);
+        final buttonPosition = tester.getCenter(button);
+        expect(
+          tester.getSize(find.byType(BottomSheet)).height,
+          closeTo(size.height * 0.84, 0.01),
+        );
+        final line = find.text(t.whatsNewFixes);
+        expect(line.hitTestable(), findsNothing);
+        await tester.ensureVisible(line);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(find.text(t.whatsNewDone).hitTestable(), findsOneWidget);
+        expect(line.hitTestable(), findsOneWidget);
+        expect(tester.getCenter(button), buttonPosition);
+        expect(button, findsOneWidget);
       });
     }
   }
@@ -251,6 +207,56 @@ void main() {
     );
     expect(done, findsOneWidget);
     expect(picture, findsNothing);
-    expect(dots, findsNothing);
+  });
+
+  testWidgets('0.16.0 fits on one page in vertical order', (tester) async {
+    // Ahem wraps the release copy and picture labels onto extra lines.
+    await tester.runAsync(() async {
+      final sdk = Platform.environment['FLUTTER_ROOT']!;
+      final roboto = File(
+        '$sdk/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf',
+      );
+      final body = FontLoader('Roboto')
+        ..addFont(roboto.readAsBytes().then(ByteData.sublistView));
+      final mono = FontLoader('JetBrainsMono')
+        ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-Regular.ttf'));
+      await body.load();
+      await mono.load();
+    });
+    const size = Size(411, 915);
+    setViewSize(tester, size);
+    await open(tester);
+    expect(find.byType(PageView), findsNothing);
+    expect(find.text('Tiếp theo'), findsNothing);
+    expect(find.text('FLAIVE 0.16.0'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.text('Có gì mới')),
+      isSemantics(isHeader: true),
+    );
+    expect(picture, findsNWidgets(2));
+    final t = AppLocalizations.of(tester.element(sheet));
+    final ordered = [
+      find.text(t.whatsNewImportTitle),
+      find.text(t.whatsNewImportBody),
+      picture.first,
+      find.text(t.whatsNewTagsTitle),
+      find.text(t.whatsNewTagsBody),
+      picture.last,
+      find.text(fixes),
+      find.byType(FilledButton),
+    ];
+    final positions = ordered.map((f) => tester.getTopLeft(f).dy).toList();
+    for (var i = 1; i < positions.length; i++) {
+      expect(positions[i], greaterThan(positions[i - 1]));
+    }
+    final scroll = find.descendant(
+      of: sheet,
+      matching: find.byType(Scrollable),
+    );
+    expect(tester.state<ScrollableState>(scroll).position.maxScrollExtent, 0);
+    expect(
+      tester.getSize(find.byType(BottomSheet)).height,
+      lessThan(size.height * 0.84),
+    );
   });
 }

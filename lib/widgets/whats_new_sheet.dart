@@ -25,14 +25,12 @@ Future<void> showWhatsNew(
     barrierLabel: labels.scrimLabel,
     barrierOnTapHint: labels.scrimOnTapHint(labels.bottomSheetLabel),
     modalBarrierColor: Theme.of(context).bottomSheetTheme.modalBarrierColor,
-    isScrollControlled: true,
+    isScrollControlled: false,
+    scrollControlDisabledMaxHeightRatio: 0.84,
     useSafeArea: true,
     showDragHandle: true,
     constraints: const BoxConstraints(maxWidth: 640),
-    builder: (_) => FractionallySizedBox(
-      heightFactor: 0.84,
-      child: WhatsNewSheet(entry: entry),
-    ),
+    builder: (_) => WhatsNewSheet(entry: entry),
   );
   await ref.read(whatsNewSheetRouteProvider).push(navigator, route);
   try {
@@ -56,33 +54,12 @@ class WhatsNewSheet extends StatefulWidget {
 }
 
 class _WhatsNewSheetState extends State<WhatsNewSheet> {
-  final _controller = PageController();
-  int _index = 0;
-  bool _moving = false;
   bool _closing = false;
 
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _advance() async {
-    if (_moving || _closing) return;
-    if (_index == widget.entry.cards.length - 1) {
-      _closing = true;
-      Navigator.of(context).pop();
-      return;
-    }
-    _moving = true;
-    try {
-      await _controller.nextPage(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-      );
-    } finally {
-      _moving = false;
-    }
+  void _close() {
+    if (_closing) return;
+    _closing = true;
+    Navigator.of(context).pop();
   }
 
   @override
@@ -90,7 +67,6 @@ class _WhatsNewSheetState extends State<WhatsNewSheet> {
     final t = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
     final entry = widget.entry;
-    final count = entry.cards.length;
     final header = Column(
       children: [
         Text(
@@ -114,93 +90,54 @@ class _WhatsNewSheetState extends State<WhatsNewSheet> {
       minimum: const EdgeInsets.only(bottom: AppSpace.lg),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final scrollHeader = constraints.maxHeight < 320;
           // Leave 304 logical pixels for the illustrated track tiles at 320.
           final pictureInset = constraints.maxWidth < 304 + 2 * AppSpace.lg
               ? AppSpace.sm
               : AppSpace.lg;
           return Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!scrollHeader) inset(header),
-              Expanded(
-                child: Semantics(
-                  value: t.whatsNewPage(_index + 1, count),
-                  child: PageView.builder(
-                    controller: _controller,
-                    itemCount: count,
-                    onPageChanged: (index) => setState(() => _index = index),
-                    itemBuilder: (context, index) {
-                      final card = entry.cards[index];
-                      return SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (scrollHeader) inset(header),
-                            inset(
-                              Row(
-                                children: [
-                                  Icon(card.icon, color: colors.primary),
-                                  const SizedBox(width: AppSpace.sm),
-                                  Expanded(
-                                    child: Text(
-                                      card.title(t),
-                                      style: AppText.section,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: AppSpace.sm),
-                            inset(Text(card.body(t), style: AppText.body)),
-                            if (card.picture case final picture?) ...[
-                              const SizedBox(height: AppSpace.lg),
-                              inset(WhatsNewPictureView(picture), pictureInset),
-                            ],
-                            if (index == count - 1 &&
-                                entry.extraLine != null) ...[
-                              const SizedBox(height: AppSpace.md),
-                              inset(
-                                Text(entry.extraLine!(t), style: AppText.body),
-                              ),
-                            ],
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-              if (count > 1)
-                ExcludeSemantics(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (var i = 0; i < count; i++)
-                        Container(
-                          margin: const EdgeInsets.symmetric(
-                            horizontal: AppSpace.xs,
-                            vertical: AppSpace.md,
-                          ),
-                          width: AppSpace.sm,
-                          height: AppSpace.sm,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: i == _index
-                                ? colors.primary
-                                : colors.outlineVariant,
+                      inset(header),
+                      for (final (index, card) in entry.cards.indexed) ...[
+                        if (index > 0) const SizedBox(height: AppSpace.xl),
+                        inset(
+                          Row(
+                            children: [
+                              Icon(card.icon, color: colors.primary),
+                              const SizedBox(width: AppSpace.sm),
+                              Expanded(
+                                child: Text(
+                                  card.title(t),
+                                  style: AppText.section,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
+                        const SizedBox(height: AppSpace.sm),
+                        inset(Text(card.body(t), style: AppText.body)),
+                        if (card.picture case final picture?) ...[
+                          const SizedBox(height: AppSpace.md),
+                          inset(WhatsNewPictureView(picture), pictureInset),
+                        ],
+                      ],
+                      if (entry.extraLine case final extraLine?) ...[
+                        const SizedBox(height: AppSpace.md),
+                        inset(Text(extraLine(t), style: AppText.body)),
+                      ],
                     ],
                   ),
                 ),
+              ),
+              const SizedBox(height: AppSpace.sm),
               inset(
-                FilledButton(
-                  onPressed: _advance,
-                  child: Text(
-                    _index == count - 1 ? t.whatsNewDone : t.whatsNewNext,
-                  ),
-                ),
+                FilledButton(onPressed: _close, child: Text(t.whatsNewDone)),
               ),
             ],
           );
