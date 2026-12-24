@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/app_log.dart';
+import 'whats_new_provider.dart';
+
 /// Whether the user has finished (or skipped) the first-launch onboarding.
 /// Persisted so the flow is shown exactly once. Defaults to false (not seen).
 class OnboardingSeenNotifier extends Notifier<bool> {
@@ -18,6 +21,16 @@ class OnboardingSeenNotifier extends Notifier<bool> {
   /// Marks onboarding as done and persists it.
   Future<void> complete() async {
     state = true;
+    try {
+      final version = await ref.read(readAppVersionProvider)();
+      await ref.read(whatsNewStoreProvider).markSeen(version);
+    } catch (e) {
+      AppLog.instance.add(
+        LogLevel.warning,
+        'Onboarding',
+        'Could not mark the current version as seen: $e',
+      );
+    }
     final p = await SharedPreferences.getInstance();
     await p.setBool(_key, true);
   }
