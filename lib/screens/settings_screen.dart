@@ -8,18 +8,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lossless_music_download/l10n/app_localizations.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../widgets/brand_mark.dart';
 import '../models/installed_extension.dart';
+import '../models/whats_new.dart';
 import '../providers/download_dir_provider.dart';
 import '../providers/download_options_provider.dart';
 import '../providers/extensions_provider.dart';
 import '../providers/home_feed_provider.dart';
+import '../providers/whats_new_provider.dart';
 import '../services/download_paths.dart';
 import '../services/update_checker.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/update_dialog.dart';
+import '../widgets/whats_new_sheet.dart';
 import 'download_file_settings_screen.dart';
 import 'lyrics_settings_screen.dart';
 
@@ -474,14 +476,14 @@ class _SettingsGroup extends StatelessWidget {
   );
 }
 
-class _AboutCard extends StatefulWidget {
+class _AboutCard extends ConsumerStatefulWidget {
   const _AboutCard();
 
   @override
-  State<_AboutCard> createState() => _AboutCardState();
+  ConsumerState<_AboutCard> createState() => _AboutCardState();
 }
 
-class _AboutCardState extends State<_AboutCard> {
+class _AboutCardState extends ConsumerState<_AboutCard> {
   String? _version;
 
   @override
@@ -492,8 +494,8 @@ class _AboutCardState extends State<_AboutCard> {
 
   Future<void> _loadVersion() async {
     try {
-      final info = await PackageInfo.fromPlatform();
-      if (mounted) setState(() => _version = info.version);
+      final version = await ref.read(readAppVersionProvider)();
+      if (mounted) setState(() => _version = version);
     } catch (_) {
       // About remains usable when platform package metadata is unavailable.
     }
@@ -502,6 +504,8 @@ class _AboutCardState extends State<_AboutCard> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
+    final version = _version;
+    final entry = version == null ? null : whatsNewEntryFor(version);
     return Padding(
       padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
@@ -540,6 +544,11 @@ class _AboutCardState extends State<_AboutCard> {
           Wrap(
             spacing: AppSpace.sm,
             children: [
+              if (entry != null)
+                TextButton(
+                  onPressed: () => showWhatsNew(context, ref, entry),
+                  child: Text(t.whatsNewTitle),
+                ),
               TextButton(
                 onPressed: () => showLicensePage(
                   context: context,
