@@ -19,22 +19,21 @@ void main() {
     expect(redactLogText(other), other);
   });
 
-  test('redacts shared links wrapped in a redirect address', () {
-    for (final link in [
-      'https://transfer.it/t/AbCdEf123456',
-      'https://www.drive.google.com/open?id=abcdefghij12',
-      'https://downcode.org/1234-5678',
+  test('redacts the target of every redirect page, however it is encoded', () {
+    for (final page in [
+      'www.google.com/url?q=', 'l.facebook.com/l.php?u=', 'lm.facebook.com/l.php?u=',
+      'l.instagram.com/?u=', 'l.messenger.com/l.php?u=',
     ]) {
-      final encoded = Uri.encodeComponent(link);
-      for (final wrapped in [link, encoded, Uri.encodeComponent(encoded)]) {
-        expect(redactLogText('from https://www.google.com/url?q=$wrapped&sa=D end'),
-            'from https://www.google.com/[REDACTED] end');
-        expect(redactLogText('https://l.facebook.com/l.php?u=$wrapped'),
-            'https://l.facebook.com/[REDACTED]');
+      final host = page.split('/').first;
+      for (final target in [
+        'https://transfer.it/t/AbCdEf123456',
+        'https%3A%2F%2Ftransfer.it%2Ft%2FAbCdEf123456',
+        'https%3A%2F%2Ftransfer%2Eit%2Ft%2FAbCdEf123456',
+      ]) {
+        expect(redactLogText('from https://$page$target&x=1 end'),
+            'from https://$host/[REDACTED] end');
       }
     }
-    const other = 'https://www.google.com/url?q=https://nottransfer.it/foo';
-    expect(redactLogText(other), other);
   });
 
   test('keeps the last 1000 entries in chronological order', () {

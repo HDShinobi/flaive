@@ -33,15 +33,12 @@ final _callbackValue = RegExp(
   caseSensitive: false,
 );
 final _url = RegExp(r'''https?://[^\s<>"']+''', caseSensitive: false);
-const _shareHosts = r'(?:www\.)?(?:transfer\.it|drive\.google\.com|docs\.google\.com|'
-    r'drive\.usercontent\.google\.com|downcode\.org)';
+// Shared files, and the redirect pages that firstWebLink unwraps: whoever has
+// the address can open the files.
 final _sharedLink = RegExp(
-  '^https?://$_shareHosts' r'(?::\d+)?(?=[/?#])',
-  caseSensitive: false,
-);
-// The same link inside a redirect address, possibly encoded more than once.
-final _wrappedSharedLink = RegExp(
-  r'^(https?://[^/?#]+)[/?#].*(?:/|%(?:25)*2f){2}' '$_shareHosts' r'(?![\w.-])',
+  r'^https?://(?:(?:www\.)?(?:transfer\.it|drive\.google\.com|docs\.google\.com|'
+  r'drive\.usercontent\.google\.com|downcode\.org)|www\.google\.com|'
+  r'lm?\.facebook\.com|l\.instagram\.com|l\.messenger\.com)(?::\d+)?(?=[/?#])',
   caseSensitive: false,
 );
 final _queryValue = RegExp(r'([?&#]([^=?&#/]+)=)[^&#\s]*');
@@ -80,8 +77,6 @@ String redactLogText(String text) {
   result = result.replaceAllMapped(_url, (match) {
     final shared = _sharedLink.firstMatch(match[0]!);
     if (shared != null) return '${shared[0]}/$_redacted';
-    final wrapped = _wrappedSharedLink.firstMatch(match[0]!);
-    if (wrapped != null) return '${wrapped[1]}/$_redacted';
     final url = match[0]!.replaceAllMapped(_queryValue, (query) {
       var key = query[2]!;
       try {
