@@ -89,7 +89,10 @@ class TrackTile extends StatelessWidget {
                   track.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tt.bodyMedium?.copyWith(color: cs.onSurface),
+                  style: AppText.title.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurface,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Row(

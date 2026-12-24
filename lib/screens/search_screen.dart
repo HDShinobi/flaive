@@ -3,11 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:lossless_music_download/l10n/app_localizations.dart';
 import '../utils/import_link.dart';
 import '../utils/service_track_link.dart';
-import '../models/home_feed.dart';
 import '../models/search_entities.dart';
 import '../models/track.dart';
 import '../providers/download_history_provider.dart';
@@ -18,10 +16,13 @@ import '../providers/home_feed_provider.dart';
 import '../providers/search_provider.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/brand_mark.dart';
+import '../widgets/cover_art.dart';
+import '../widgets/cover_page.dart';
 import '../widgets/download_sheet.dart';
 import '../widgets/track_tile.dart';
 import 'album_screen.dart';
 import 'artist_screen.dart';
+import 'home_feed_view.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
@@ -37,8 +38,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _searchController = TextEditingController();
   bool _queryEmpty = true;
 
+  /// How far the feed has scrolled; the header turns solid as its cover leaves.
+  final _feedOffset = ValueNotifier<double>(0);
+
   @override
   void dispose() {
+    _feedOffset.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -176,10 +181,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       (SearchFilter.album, t.filterAlbum),
     ];
     return SizedBox(
-      height: 46,
+      height: 48,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         children: [
           for (final (f, label) in items)
             Padding(
@@ -212,6 +217,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final AppBar appBar;
     if (_selectionMode && _selectedIds.isNotEmpty) {
       appBar = AppBar(
+        backgroundColor: Colors.transparent,
         automaticallyImplyLeading: false,
         title: Text(t.selectionCount(_selectedIds.length)),
         actions: [
@@ -233,13 +239,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       );
     } else {
       appBar = AppBar(
+        backgroundColor: Colors.transparent,
         title: Row(
           children: [
             const BrandMark(size: 28),
             const SizedBox(width: AppSpace.sm),
             Flexible(
-              child: Text(
-                t.tabSearch,
+              child: Text.rich(
+                accentSafeSpan(t.tabSearch, AppText.pageTitle),
                 style: AppText.pageTitle,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -263,9 +270,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   side: BorderSide(
                     color: Theme.of(context).colorScheme.outline,
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                  ),
+                  shape: const StadiumBorder(),
                   padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
                 ),
                 onPressed: () => context.push('/settings/sources'),
@@ -301,66 +306,87 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       );
     }
 
-    return Scaffold(
-      appBar: appBar,
-      body: Column(
-        children: [
-          // Search TextField
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: t.searchHint,
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(
-                  key: const Key('openImport'),
-                  icon: const Icon(Icons.add_link),
-                  tooltip: t.importTitle,
-                  onPressed: () => unawaited(context.push('/search/import')),
-                ),
-                filled: true,
-                fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide(
-                    color: Theme.of(context).colorScheme.outline,
-                  ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide(
-                    color: Theme.of(context).colorScheme.outline,
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide(
-                    color: Theme.of(context).colorScheme.outline,
-                  ),
-                ),
+    final hasCover =
+        _queryEmpty &&
+        leadFeedItem(ref.watch(homeFeedControllerProvider).value ?? const []) !=
+            null;
+    final scheme = Theme.of(context).colorScheme;
+    final fieldBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(28),
+      borderSide: BorderSide(color: scheme.outline),
+    );
+
+    final header = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        appBar,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: TextField(
+            controller: _searchController,
+            decoration: InputDecoration(
+              hintText: t.searchHint,
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: IconButton(
+                key: const Key('openImport'),
+                icon: const Icon(Icons.add_link),
+                tooltip: t.importTitle,
+                onPressed: () => unawaited(context.push('/search/import')),
               ),
-              onSubmitted: _submit,
-              onChanged: (v) {
-                setState(() => _queryEmpty = v.trim().isEmpty);
-              },
+              filled: true,
+              fillColor: scheme.surfaceContainerLow.withValues(alpha: 0.88),
+              border: fieldBorder,
+              enabledBorder: fieldBorder,
+              focusedBorder: fieldBorder.copyWith(
+                borderSide: BorderSide(color: scheme.onSurfaceVariant),
+              ),
             ),
+            onSubmitted: _submit,
+            onChanged: (v) {
+              final empty = v.trim().isEmpty;
+              if (empty != _queryEmpty) _feedOffset.value = 0;
+              setState(() => _queryEmpty = empty);
+            },
           ),
-          // Filter chips (All / Song / Artist / Album) — hidden in selection mode
-          if (!_selectionMode) _buildFilterBar(t),
-          // Results body
-          Expanded(
-            child: _SearchBody(
-              filter: _filter,
-              selectionMode: _selectionMode,
-              selectedIds: _selectedIds,
-              isQueryEmpty: _queryEmpty,
-              onDownload: (ctx, track) => unawaited(_onDownload(ctx, track)),
-              onLongPress: (trackId) => _enterSelectionMode(trackId),
-              onSelectToggle: (trackId) => _toggleSelection(trackId),
+        ),
+        // The feed has nothing to filter; selection mode only acts on songs.
+        if (!_selectionMode && !_queryEmpty) _buildFilterBar(t),
+      ],
+    );
+
+    return Scaffold(
+      // The body gets the header's real height as top padding, so the feed can
+      // run its cover behind it.
+      extendBodyBehindAppBar: true,
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(320),
+        child: ValueListenableBuilder(
+          valueListenable: _feedOffset,
+          builder: (context, offset, child) => Material(
+            color: scheme.surface.withValues(
+              alpha: hasCover ? (offset / 90).clamp(0.0, 1.0) : 1,
             ),
+            child: child,
           ),
-        ],
+          child: header,
+        ),
+      ),
+      body: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (notification) {
+          if (notification.metrics.axis == Axis.vertical) {
+            _feedOffset.value = notification.metrics.pixels;
+          }
+          return false;
+        },
+        child: _SearchBody(
+          filter: _filter,
+          selectionMode: _selectionMode,
+          selectedIds: _selectedIds,
+          isQueryEmpty: _queryEmpty,
+          onDownload: (ctx, track) => unawaited(_onDownload(ctx, track)),
+          onLongPress: (trackId) => _enterSelectionMode(trackId),
+          onSelectToggle: (trackId) => _toggleSelection(trackId),
+        ),
       ),
     );
   }
@@ -394,7 +420,27 @@ class _SearchBody extends ConsumerWidget {
           orElse: () => 0,
         );
     return Center(
-      child: Text(enabled == 0 ? t.searchNoSources : t.searchEmpty),
+      child: Padding(
+        padding: MediaQuery.paddingOf(context) + const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              enabled == 0 ? Icons.extension_outlined : Icons.search,
+              size: 48,
+              color: context.tokens.muted2,
+            ),
+            const SizedBox(height: AppSpace.md),
+            Text(
+              enabled == 0 ? t.searchNoSources : t.searchEmpty,
+              textAlign: TextAlign.center,
+              style: AppText.title.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -408,25 +454,8 @@ class _SearchBody extends ConsumerWidget {
       return feed.when(
         data: (sections) => sections.isEmpty
             ? _existingEmptyState(context, ref)
-            : ListView(
-                children: [
-                  for (final s in sections) ...[
-                    _SectionHeader(title: s.title),
-                    SizedBox(
-                      height: 180,
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: s.items.length,
-                        itemBuilder: (_, i) => _HomeFeedCard(
-                          item: s.items[i],
-                          onDownload: onDownload,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-        loading: () => const Center(child: CircularProgressIndicator()),
+            : HomeFeedView(sections: sections, onDownload: onDownload),
+        loading: () => const HomeFeedSkeleton(),
         error: (_, _) => _existingEmptyState(context, ref),
       );
     }
@@ -471,7 +500,7 @@ class _SearchBody extends ConsumerWidget {
             final children = <Widget>[];
             if (showSongs) {
               if (withHeaders) {
-                children.add(_SectionHeader(title: t.filterSong));
+                children.add(SectionHeading(t.filterSong));
               }
               for (final track in results.tracks) {
                 children.add(
@@ -496,17 +525,21 @@ class _SearchBody extends ConsumerWidget {
             }
             if (showAlbums) {
               if (withHeaders) {
-                children.add(_SectionHeader(title: t.filterAlbum));
+                children.add(SectionHeading(t.filterAlbum));
               }
-              children.addAll(results.albums.map((a) => _AlbumCard(album: a)));
+              children.addAll([
+                for (final (i, album) in results.albums.indexed)
+                  _AlbumCard(album: album, heroTag: 'result-album-$i'),
+              ]);
             }
             if (showArtists) {
               if (withHeaders) {
-                children.add(_SectionHeader(title: t.filterArtist));
+                children.add(SectionHeading(t.filterArtist));
               }
-              children.addAll(
-                results.artists.map((a) => _ArtistCard(artist: a)),
-              );
+              children.addAll([
+                for (final (i, artist) in results.artists.indexed)
+                  _ArtistCard(artist: artist, heroTag: 'result-artist-$i'),
+              ]);
             }
 
             if (children.isEmpty) {
@@ -522,36 +555,31 @@ class _SearchBody extends ConsumerWidget {
 // Section header + artist/album result cards
 // ---------------------------------------------------------------------------
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title});
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      AppSpace.page,
-      AppSpace.xl,
-      AppSpace.page,
-      AppSpace.sm,
-    ),
-    child: Text(title, style: AppText.section),
-  );
-}
-
 class _ArtistCard extends StatelessWidget {
-  const _ArtistCard({required this.artist});
+  const _ArtistCard({required this.artist, required this.heroTag});
   final SearchArtist artist;
+  final Object heroTag;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return ListTile(
-      leading: _EntityThumb(
-        url: artist.imageUrl,
-        circle: true,
-        fallbackIcon: Icons.person,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      leading: Hero(
+        tag: heroTag,
+        child: CoverArt(
+          url: artist.imageUrl,
+          size: 56,
+          radius: 28,
+          fallbackIcon: Icons.person_outline,
+        ),
       ),
-      title: Text(artist.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(
+        artist.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppText.title.copyWith(fontWeight: FontWeight.w700),
+      ),
       subtitle: Text(
         AppLocalizations.of(context).filterArtist,
         style: AppText.caption.copyWith(color: cs.onSurfaceVariant),
@@ -563,6 +591,7 @@ class _ArtistCard extends StatelessWidget {
           id: artist.routeId,
           name: artist.name,
           coverUrl: artist.imageUrl,
+          heroTag: heroTag,
         ),
       ),
     );
@@ -570,8 +599,9 @@ class _ArtistCard extends StatelessWidget {
 }
 
 class _AlbumCard extends StatelessWidget {
-  const _AlbumCard({required this.album});
+  const _AlbumCard({required this.album, required this.heroTag});
   final SearchAlbum album;
+  final Object heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -581,12 +611,17 @@ class _AlbumCard extends StatelessWidget {
       if (album.year.isNotEmpty) album.year,
     ].join(' · ');
     return ListTile(
-      leading: _EntityThumb(
-        url: album.imageUrl,
-        circle: false,
-        fallbackIcon: Icons.album,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      leading: Hero(
+        tag: heroTag,
+        child: CoverArt(url: album.imageUrl, size: 56, radius: 12),
       ),
-      title: Text(album.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(
+        album.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppText.title.copyWith(fontWeight: FontWeight.w700),
+      ),
       subtitle: Text(
         sub.isEmpty ? AppLocalizations.of(context).filterAlbum : sub,
         maxLines: 1,
@@ -601,140 +636,8 @@ class _AlbumCard extends StatelessWidget {
           name: album.name,
           artist: album.artists,
           coverUrl: album.imageUrl,
+          heroTag: heroTag,
         ),
-      ),
-    );
-  }
-}
-
-class _HomeFeedCard extends StatelessWidget {
-  const _HomeFeedCard({required this.item, required this.onDownload});
-  final HomeFeedItem item;
-  final void Function(BuildContext context, Track track) onDownload;
-
-  void _onTap(BuildContext context) {
-    switch (item.type) {
-      case 'track':
-        onDownload(context, item.toTrack());
-        break;
-      case 'album':
-        context.push(
-          '/search/album',
-          extra: AlbumRouteArgs(
-            id: item.routeId,
-            name: item.name,
-            artist: item.artists,
-            coverUrl: item.coverUrl,
-          ),
-        );
-        break;
-      case 'artist':
-        context.push(
-          '/search/artist',
-          extra: ArtistRouteArgs(
-            id: item.routeId,
-            name: item.name,
-            coverUrl: item.coverUrl,
-          ),
-        );
-        break;
-      case 'playlist':
-        // Reuse the album screen's tracklist UI, resolved as a playlist.
-        context.push(
-          '/search/album',
-          extra: AlbumRouteArgs(
-            id: item.routeId,
-            name: item.name,
-            artist: item.artists,
-            coverUrl: item.coverUrl,
-            resourceType: 'playlist',
-          ),
-        );
-        break;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => _onTap(context),
-      child: Padding(
-        padding: const EdgeInsets.only(left: 16),
-        child: SizedBox(
-          width: 120,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox(
-                  width: 120,
-                  height: 120,
-                  child: (item.coverUrl != null && item.coverUrl!.isNotEmpty)
-                      ? CachedNetworkImage(
-                          imageUrl: item.coverUrl!,
-                          fit: BoxFit.cover,
-                          memCacheWidth: 240,
-                          memCacheHeight: 240,
-                          placeholder: (_, _) =>
-                              Container(color: context.tokens.surface3),
-                          errorWidget: (_, _, _) =>
-                              Container(color: context.tokens.surface3),
-                        )
-                      : Container(color: context.tokens.surface3),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                item.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _EntityThumb extends StatelessWidget {
-  const _EntityThumb({
-    required this.url,
-    required this.circle,
-    required this.fallbackIcon,
-  });
-  final String? url;
-  final bool circle;
-  final IconData fallbackIcon;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tokens = context.tokens;
-    final radius = BorderRadius.circular(circle ? 24 : 8);
-    final fallback = Container(
-      width: 48,
-      height: 48,
-      color: tokens.surface3,
-      child: Icon(fallbackIcon, color: cs.onSurfaceVariant, size: 24),
-    );
-    return ClipRRect(
-      borderRadius: radius,
-      child: SizedBox(
-        width: 48,
-        height: 48,
-        child: (url != null && url!.isNotEmpty)
-            ? CachedNetworkImage(
-                imageUrl: url!,
-                fit: BoxFit.cover,
-                memCacheWidth: 144,
-                memCacheHeight: 144,
-                placeholder: (_, _) => fallback,
-                errorWidget: (_, _, _) => fallback,
-              )
-            : fallback,
       ),
     );
   }

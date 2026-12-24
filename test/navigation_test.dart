@@ -43,7 +43,7 @@ void main() {
     ));
     await t.pumpAndSettle();
     expect(find.text('Tìm'), findsWidgets); // default vi, Search tab
-    await t.tap(find.text('Thư viện'));
+    await t.tap(find.byTooltip('Thư viện'));
     await t.pumpAndSettle();
     expect(find.text('Thư viện'), findsWidgets);
     expect(find.byType(LibraryScreen), findsOneWidget);
@@ -67,7 +67,7 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    await t.tap(find.text('Cài đặt'));
+    await t.tap(find.byTooltip('Cài đặt'));
     await t.pumpAndSettle();
     await t.scrollUntilVisible(
       find.text('Nhật ký'),
@@ -100,7 +100,7 @@ void main() {
     ));
     await t.pumpAndSettle();
 
-    await t.tap(find.text('Cài đặt'));
+    await t.tap(find.byTooltip('Cài đặt'));
     await t.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
 

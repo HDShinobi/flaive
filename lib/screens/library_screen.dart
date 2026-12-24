@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:io';
 import 'dart:async';
 
 import '../providers/batch_re_enrich_provider.dart';
@@ -14,9 +13,11 @@ import 'library_reorganize_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:lossless_music_download/l10n/app_localizations.dart';
 import 'package:lossless_music_download/providers/library_provider.dart';
 import 'package:lossless_music_download/screens/library_album_screen.dart';
+import 'package:lossless_music_download/widgets/cover_art.dart';
 import 'package:lossless_music_download/widgets/library_track_tile.dart';
 import 'package:lossless_music_download/widgets/serve_banner.dart';
 
@@ -72,12 +73,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        // Room for the 28px title plus the 12px mono count line, scaled with text size.
         toolbarHeight: math.max(
-          72,
-          MediaQuery.textScalerOf(context).scale(28) * 1.25 +
-              MediaQuery.textScalerOf(context).scale(12) * 1.4 +
-              8,
+          kToolbarHeight,
+          MediaQuery.textScalerOf(context).scale(34) * 1.25 + 8,
         ),
         leading: _selecting
             ? IconButton(
@@ -86,26 +84,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 onPressed: () => setState(_selected.clear),
               )
             : null,
-        title: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _selecting
-                  ? t.librarySelectedCount(_selected.length)
-                  : t.tabLibrary,
-              style: AppText.pageTitle,
-            ),
-            if (!_selecting && asyncEntries.hasValue)
-              Text(
-                t.libraryCount(asyncEntries.value!.length),
-                style: context.tokens.mono
-                    .merge(AppText.caption)
-                    .copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-              ),
-          ],
+        // Four actions leave little room on a small phone with large text.
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            _selecting ? t.librarySelectedCount(_selected.length) : t.tabLibrary,
+            style: AppText.pageTitle,
+          ),
         ),
         actions: [
           PopupMenuButton<LibrarySort>(
@@ -160,6 +146,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
         ],
       ),
+      extendBody: true,
       bottomNavigationBar: const BatchReEnrichPanel(),
       body: asyncEntries.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -168,6 +155,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Below the bar, where the actions cannot squeeze it.
+              if (!_selecting)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Text(
+                    _countLine(t, entries),
+                    style: context.tokens.mono
+                        .merge(AppText.caption)
+                        .copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ),
               if (failures.isNotEmpty)
                 ListTile(
                   leading: const Icon(Icons.warning_amber_outlined),
@@ -175,6 +175,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => showModalBottomSheet<void>(
                     context: context,
+                    useRootNavigator: true,
                     isScrollControlled: true,
                     builder: (context) => SafeArea(
                       child: SizedBox(
@@ -275,71 +276,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       ],
                     ),
                   ),
-                // Segment toggle buttons
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 4,
-                  ),
-                  child: SegmentedButton<int>(
-                    style: SegmentedButton.styleFrom(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      textStyle: AppText.caption,
-                    ),
-                    segments: [
-                      ButtonSegment(value: 0, label: Text(t.libraryAll)),
-                      ButtonSegment(value: 1, label: Text(t.libraryAlbums)),
-                      ButtonSegment(value: 2, label: Text(t.librarySingles)),
-                    ],
-                    selected: {_segment},
-                    onSelectionChanged: (selection) =>
-                        setState(() => _segment = selection.single),
-                  ),
-                ),
-                // Search field
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 4,
-                  ),
-                  child: TextField(
-                    controller: _searchCtrl,
-                    decoration: InputDecoration(
-                      hintText: t.librarySearchHint,
-                      prefixIcon: const Icon(Icons.search, size: 20),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear, size: 18),
-                              onPressed: () => _searchCtrl.clear(),
-                            )
-                          : null,
-                      contentPadding: const EdgeInsets.symmetric(
-                        vertical: 8,
-                        horizontal: 12,
-                      ),
-                      isDense: true,
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                // List area
-                Expanded(child: _buildList(context, entries)),
-                // Serve banner always at bottom
-                Theme(
-                  data: Theme.of(context).copyWith(
-                    extensions: [
-                      context.tokens.copyWith(
-                        accentSoft: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainer,
-                        accentLine: context.tokens.lineSoft,
-                      ),
-                    ],
-                  ),
-                  child: ServeBanner(count: entries.length),
-                ),
+                Expanded(child: _buildContent(entries)),
               ],
             ],
           );
@@ -348,28 +285,123 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Widget _buildList(BuildContext context, List<LibraryEntry> entries) {
-    final t = AppLocalizations.of(context);
-    final filtered = _filter(entries);
-    if (filtered.isEmpty && _searchQuery.isNotEmpty) {
-      return Center(child: Text(t.libraryNoResults));
-    }
-    switch (_segment) {
-      case 1:
-        return _buildAlbumsView(context, filtered);
-      case 2:
-        return _buildSinglesView(filtered);
-      default:
-        return _buildAllView(filtered);
-    }
-  }
-
-  Widget _buildAllView(List<LibraryEntry> entries) {
-    return ListView.builder(
-      itemCount: entries.length,
-      itemBuilder: (context, index) => _trackTile(context, entries[index]),
+  String _countLine(AppLocalizations t, List<LibraryEntry> entries) {
+    final bytes = entries.fold<int>(0, (sum, entry) => sum + entry.sizeBytes);
+    if (bytes == 0) return t.libraryCount(entries.length);
+    final gb = bytes / (1024 * 1024 * 1024);
+    final number = NumberFormat.decimalPatternDigits(
+      locale: t.localeName,
+      decimalDigits: gb >= 1 ? 1 : 0,
+    );
+    return t.libraryCountSize(
+      entries.length,
+      gb >= 1
+          ? '${number.format(gb)} GB'
+          : '${number.format((bytes / (1024 * 1024)).ceil())} MB',
     );
   }
+
+  Widget _buildContent(List<LibraryEntry> entries) {
+    final t = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final filtered = _filter(entries);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(28),
+      borderSide: BorderSide(color: scheme.outline),
+    );
+
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: TextField(
+              controller: _searchCtrl,
+              decoration: InputDecoration(
+                hintText: t.librarySearchHint,
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).deleteButtonTooltip,
+                        onPressed: _searchCtrl.clear,
+                      )
+                    : null,
+                filled: true,
+                fillColor: scheme.surfaceContainerLow,
+                border: border,
+                enabledBorder: border,
+                focusedBorder: border.copyWith(
+                  borderSide: BorderSide(color: scheme.onSurfaceVariant),
+                ),
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (final (index, label) in [
+                  t.libraryAll,
+                  t.libraryAlbums,
+                  t.librarySingles,
+                ].indexed)
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: _segment == index,
+                    onSelected: (_) => setState(() => _segment = index),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (filtered.isEmpty && _searchQuery.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.all(32),
+            sliver: SliverToBoxAdapter(
+              child: Text(t.libraryNoResults, textAlign: TextAlign.center),
+            ),
+          )
+        else
+          switch (_segment) {
+            1 => _buildAlbums(filtered),
+            2 => _buildTracks(
+              filtered.where((e) => e.albumName == null).toList(),
+            ),
+            _ => _buildTracks(filtered),
+          },
+        SliverToBoxAdapter(
+          child: Theme(
+            data: Theme.of(context).copyWith(
+              extensions: [
+                context.tokens.copyWith(
+                  accentSoft: scheme.surfaceContainer,
+                  accentLine: context.tokens.lineSoft,
+                ),
+              ],
+            ),
+            child: ServeBanner(count: entries.length),
+          ),
+        ),
+        // A builder, because the inset is only known below the scaffold.
+        SliverToBoxAdapter(
+          child: Builder(
+            builder: (context) => SizedBox(height: context.bottomInset),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTracks(List<LibraryEntry> entries) => SliverList.builder(
+    itemCount: entries.length,
+    itemBuilder: (context, index) => _trackTile(context, entries[index]),
+  );
 
   Widget _trackTile(BuildContext context, LibraryEntry entry) =>
       LibraryTrackTile(
@@ -382,17 +414,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             : context.push('/library/verified', extra: entry),
       );
 
-  Widget _buildAlbumsView(BuildContext context, List<LibraryEntry> entries) {
+  Widget _buildAlbums(List<LibraryEntry> entries) {
     // Group entries that have an albumName by (artistName, albumName)
     final grouped = <(String, String), List<LibraryEntry>>{};
     for (final entry in entries) {
       if (entry.albumName == null) continue;
       final key = (entry.artistName ?? '', entry.albumName!);
       grouped.putIfAbsent(key, () => []).add(entry);
-    }
-
-    if (grouped.isEmpty) {
-      return const Center(child: SizedBox.shrink());
     }
 
     final sort = ref.watch(librarySortProvider);
@@ -417,155 +445,119 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       });
     }
 
-    return GridView.builder(
-      padding: const EdgeInsets.all(12),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 0.72,
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      sliver: SliverGrid.builder(
+        // Two columns on a phone, more on a tablet or on its side.
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 240,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+        ),
+        itemCount: albums.length,
+        itemBuilder: (context, index) {
+          final (artist, album) = albums[index].key;
+          final tracks = albums[index].value;
+          final heroTag = 'library-$artist-$album';
+          return _AlbumTile(
+            artist: artist,
+            album: album,
+            // The first track that has a local cover extracted.
+            coverPath: tracks.map((e) => e.coverPath).nonNulls.firstOrNull,
+            heroTag: heroTag,
+            onLongPress: () => setState(() {
+              _selected.addAll(tracks.map((e) => e.path));
+              _segment = 0;
+            }),
+            onTap: () => context.push(
+              '/library/album',
+              extra: LibraryAlbumRouteArgs(
+                artistName: artist,
+                albumName: album,
+                heroTag: heroTag,
+              ),
+            ),
+          );
+        },
       ),
-      itemCount: albums.length,
-      itemBuilder: (context, index) {
-        final kv = albums[index];
-        final artist = kv.key.$1;
-        final album = kv.key.$2;
-        final tracks = kv.value;
-        // Pick the first track that has a local cover extracted.
-        final coverEntry = tracks.firstWhere(
-          (e) => e.coverPath != null,
-          orElse: () => tracks.first,
-        );
-        return _AlbumTile(
-          artist: artist,
-          album: album,
-          tracks: tracks,
-          coverEntry: coverEntry,
-          onLongPress: () => setState(() {
-            _selected.addAll(tracks.map((e) => e.path));
-            _segment = 0;
-          }),
-          onTap: () => context.push(
-            '/library/album',
-            extra: LibraryAlbumRouteArgs(artistName: artist, albumName: album),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildSinglesView(List<LibraryEntry> entries) {
-    final singles = entries.where((e) => e.albumName == null).toList();
-    if (singles.isEmpty) {
-      return const Center(child: SizedBox.shrink());
-    }
-    return ListView.builder(
-      itemCount: singles.length,
-      itemBuilder: (context, index) => _trackTile(context, singles[index]),
     );
   }
 }
 
-// ---------------------------------------------------------------------------
-// Album cover grid tile
-// ---------------------------------------------------------------------------
-
+/// An album as its cover, with the name over a dark fade. The fade starts above
+/// the text and follows its height, so the name is readable on a white cover.
 class _AlbumTile extends StatelessWidget {
   const _AlbumTile({
     required this.artist,
     required this.album,
-    required this.tracks,
-    required this.coverEntry,
+    required this.coverPath,
+    required this.heroTag,
     required this.onTap,
-    this.onLongPress,
+    required this.onLongPress,
   });
 
   final String artist;
   final String album;
-  final List<LibraryEntry> tracks;
-  final LibraryEntry coverEntry;
+  final String? coverPath;
+  final Object heroTag;
   final VoidCallback onTap;
-  final VoidCallback? onLongPress;
+  final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final coverPath = coverEntry.coverPath;
-
-    return InkWell(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        decoration: BoxDecoration(
-          color: cs.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: coverPath != null
-                  ? Image.file(
-                      File(coverPath),
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => _coverPlaceholder(cs),
-                    )
-                  : _coverPlaceholder(cs),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(9, 8, 9, 10),
+    final scheme = Theme.of(context).colorScheme;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Hero(
+            tag: heroTag,
+            child: CoverArt(path: coverPath, decodeWidth: 240),
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(14, 52, 14, 12),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0, 0.45, 1],
+                  colors: [
+                    for (final alpha in const [0.0, 0.76, 0.92])
+                      scheme.surface.withValues(alpha: alpha),
+                  ],
+                ),
+              ),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     album,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: tt.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurface,
-                    ),
+                    style: AppText.tileTitle.copyWith(color: scheme.onSurface),
                   ),
-                  if (artist.isNotEmpty) ...[
-                    const SizedBox(height: 1),
+                  if (artist.isNotEmpty)
                     Text(
                       artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: tt.labelSmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
+                      style: AppText.body.copyWith(color: scheme.onSurface),
                     ),
-                  ],
-                  const SizedBox(height: 2),
-                  Text(
-                    '${tracks.length} ${tracks.length == 1 ? 'track' : 'tracks'}',
-                    style: AppText.badge.copyWith(
-                      color: cs.onSurfaceVariant.withValues(alpha: 0.6),
-                    ),
-                  ),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+          Material(
+            type: MaterialType.transparency,
+            child: InkWell(onTap: onTap, onLongPress: onLongPress),
+          ),
+        ],
       ),
     );
   }
-
-  Widget _coverPlaceholder(ColorScheme cs) => Container(
-    color: cs.surfaceContainerHigh,
-    child: Center(
-      child: Icon(
-        Icons.album_outlined,
-        size: 36,
-        color: cs.onSurfaceVariant.withValues(alpha: 0.4),
-      ),
-    ),
-  );
 }

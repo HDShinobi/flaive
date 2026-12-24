@@ -14,6 +14,7 @@ class ConvertChoice {
 /// Returns the chosen [ConvertChoice], or null if cancelled.
 Future<ConvertChoice?> showConvertSheet(BuildContext context) {
   return showModalBottomSheet<ConvertChoice>(
+    useRootNavigator: true,
     context: context,
     showDragHandle: true,
     builder: (_) => const _ConvertSheet(),

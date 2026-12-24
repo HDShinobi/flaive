@@ -259,7 +259,7 @@ class _VerifiedScreenState extends ConsumerState<VerifiedScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + context.bottomInset),
         children: [
           _Header(
             entry: entry,

@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:async';
 
 import '../providers/batch_re_enrich_provider.dart';
@@ -10,13 +9,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lossless_music_download/l10n/app_localizations.dart';
 import 'package:lossless_music_download/providers/library_provider.dart';
+import 'package:lossless_music_download/theme/app_tokens.dart';
+import 'package:lossless_music_download/widgets/cover_page.dart';
 import 'package:lossless_music_download/widgets/library_track_tile.dart';
 
 /// Route arguments for [LibraryAlbumScreen] (`/library/album`).
 class LibraryAlbumRouteArgs {
-  const LibraryAlbumRouteArgs({required this.artistName, required this.albumName});
+  const LibraryAlbumRouteArgs({
+    required this.artistName,
+    required this.albumName,
+    this.heroTag,
+  });
   final String artistName;
   final String albumName;
+
+  /// Matches the cover that was tapped, so it grows into the album's header.
+  final Object? heroTag;
 }
 
 /// The tracks of one downloaded album, in album order. Mirrors upstream
@@ -60,10 +68,12 @@ class LibraryAlbumScreen extends ConsumerWidget {
     super.key,
     required this.artistName,
     required this.albumName,
+    this.heroTag,
   });
 
   final String artistName;
   final String albumName;
+  final Object? heroTag;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -71,129 +81,92 @@ class LibraryAlbumScreen extends ConsumerWidget {
     final asyncEntries = ref.watch(libraryProvider);
     final libraryBusy = ref.watch(libraryBusyProvider);
 
+    final tracks = switch (asyncEntries.value) {
+      final entries? => albumTracksFor(entries, artistName, albumName),
+      null => const <LibraryEntry>[],
+    };
+    final discs = groupTracksByDisc(tracks);
+
     return Scaffold(
-      appBar: AppBar(title: Text(albumName), actions: [
-        IconButton(icon: const Icon(Icons.auto_fix_high),
-          tooltip: libraryBusy ? t.libraryBusyHint : t.batchRefreshAlbum,
-          onPressed: libraryBusy || !asyncEntries.hasValue
-            ? null : () => unawaited(ref.read(batchReEnrichProvider.notifier).start(
-              albumTracksFor(asyncEntries.value!, artistName, albumName)))),
-      ]),
+      extendBody: true,
       bottomNavigationBar: const BatchReEnrichPanel(),
-      body: asyncEntries.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text(t.libraryError)),
-        data: (entries) {
-          final tracks = albumTracksFor(entries, artistName, albumName);
-          if (tracks.isEmpty) {
-            return Center(child: Text(t.libraryEmpty));
-          }
-          final discs = groupTracksByDisc(tracks);
-          final showDiscHeaders = discs.length > 1;
-
-          final children = <Widget>[
-            _AlbumHeader(
-              artistName: artistName,
-              albumName: albumName,
-              tracks: tracks,
-            ),
-            const SizedBox(height: 4),
-            for (final disc in discs.entries) ...[
-              if (showDiscHeaders) _DiscSeparator(number: disc.key),
-              for (final track in disc.value)
-                LibraryTrackTile(
-                  entry: track,
-                  onTap: () =>
-                      context.push('/library/verified', extra: track),
-                ),
-            ],
-          ];
-
-          return ListView(
-            padding: const EdgeInsets.only(bottom: 24),
-            children: children,
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _AlbumHeader extends StatelessWidget {
-  const _AlbumHeader({
-    required this.artistName,
-    required this.albumName,
-    required this.tracks,
-  });
-
-  final String artistName;
-  final String albumName;
-  final List<LibraryEntry> tracks;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context);
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
-    final coverPath = tracks
-        .firstWhere((e) => e.coverPath != null, orElse: () => tracks.first)
-        .coverPath;
-    final formats = tracks.map((e) => e.format).toSet().join(' · ');
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: SizedBox(
-              width: 112,
-              height: 112,
-              child: coverPath != null
-                  ? Image.file(
-                      File(coverPath),
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, e, s) => _placeholder(cs),
-                    )
-                  : _placeholder(cs),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (artistName.isNotEmpty)
-                  Text(
-                    artistName,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        tt.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+      body: CoverPage(
+        title: albumName,
+        path: tracks.map((entry) => entry.coverPath).nonNulls.firstOrNull,
+        heroTag: heroTag,
+        solidBottom: 0,
+        actions: [
+          RoundIconButton(
+            icon: Icons.auto_fix_high,
+            tooltip: libraryBusy ? t.libraryBusyHint : t.batchRefreshAlbum,
+            onPressed: libraryBusy || !asyncEntries.hasValue
+                ? null
+                : () => unawaited(
+                    ref.read(batchReEnrichProvider.notifier).start(tracks),
                   ),
-                const SizedBox(height: 6),
-                Text(
-                  '${t.albumTrackCount(tracks.length)} · $formats',
-                  style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
-                ),
-              ],
-            ),
           ),
+        ],
+        lead: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            LeadTitle(albumName),
+            if (artistName.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                artistName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.title.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ],
+            if (tracks.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                [
+                  t.albumTrackCount(tracks.length),
+                  ...tracks.map((e) => e.format).toSet(),
+                ].join(' · '),
+                style: context.tokens.mono
+                    .merge(AppText.body)
+                    .copyWith(color: Theme.of(context).colorScheme.onSurface),
+              ),
+            ],
+            const SizedBox(height: 20),
+          ],
+        ),
+        slivers: [
+          if (tracks.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: asyncEntries.when(
+                  loading: () => const CircularProgressIndicator(),
+                  error: (e, _) => Text(t.libraryError),
+                  data: (_) => Text(t.libraryEmpty),
+                ),
+              ),
+            )
+          else
+            for (final disc in discs.entries) ...[
+              if (discs.length > 1)
+                SliverToBoxAdapter(child: _DiscSeparator(number: disc.key)),
+              SliverList.builder(
+                itemCount: disc.value.length,
+                itemBuilder: (context, i) => LibraryTrackTile(
+                  entry: disc.value[i],
+                  inAlbum: true,
+                  onTap: () =>
+                      context.push('/library/verified', extra: disc.value[i]),
+                ),
+              ),
+            ],
         ],
       ),
     );
   }
-
-  Widget _placeholder(ColorScheme cs) => Container(
-        color: cs.surfaceContainerHigh,
-        child: Icon(
-          Icons.album_outlined,
-          size: 40,
-          color: cs.onSurfaceVariant.withValues(alpha: 0.4),
-        ),
-      );
 }
 
 class _DiscSeparator extends StatelessWidget {

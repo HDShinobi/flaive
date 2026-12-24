@@ -123,6 +123,7 @@ class _DownloadHistoryScreenState extends ConsumerState<DownloadHistoryScreen> {
               data: (rows) => rows.isEmpty
                   ? Center(child: Text(t.historyEmpty))
                   : ListView.builder(
+                      padding: EdgeInsets.zero,
                       itemCount: rows.length,
                       itemBuilder: (context, index) {
                         final entry = rows[index];
@@ -194,20 +195,23 @@ class _DownloadHistoryScreenState extends ConsumerState<DownloadHistoryScreen> {
                     ),
             ),
           ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              TextButton(
-                onPressed: _page > 0 ? () => setState(() => _page--) : null,
-                child: Text(t.historyPrevious),
-              ),
-              TextButton(
-                onPressed: entries.value?.length == 100
-                    ? () => setState(() => _page++)
-                    : null,
-                child: Text(t.historyNext),
-              ),
-            ],
+          SafeArea(
+            top: false,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                TextButton(
+                  onPressed: _page > 0 ? () => setState(() => _page--) : null,
+                  child: Text(t.historyPrevious),
+                ),
+                TextButton(
+                  onPressed: entries.value?.length == 100
+                      ? () => setState(() => _page++)
+                      : null,
+                  child: Text(t.historyNext),
+                ),
+              ],
+            ),
           ),
         ],
       ),

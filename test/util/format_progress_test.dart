@@ -49,4 +49,11 @@ void main() {
       expect(result, '5.0 MB');
     });
   });
+
+  test('Vietnamese writes a decimal comma', () {
+    expect(
+      formatProgressLine(doneBytes: 5767168, speedBytesPerSec: 1572864, locale: 'vi'),
+      '5,5 MB · 1,5 MB/s',
+    );
+  });
 }

@@ -62,9 +62,10 @@ void main() {
     expect(
       AppText.pageTitle,
       const TextStyle(
-        fontSize: 28,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.3,
+        fontSize: 34,
+        height: 1.2,
+        fontWeight: FontWeight.w900,
+        letterSpacing: -1.1,
       ),
     );
     expect(
@@ -121,7 +122,7 @@ void main() {
       expect(theme.bottomSheetTheme.backgroundColor, const Color(0xFF15171A));
       expect(theme.dividerTheme.color, const Color(0xFF2A2E34));
       final title = theme.appBarTheme.titleTextStyle!;
-      // Sub-pages get 22px; the 28px pageTitle is applied only on tab roots.
+      // Sub-pages get 22px; the 34px pageTitle is applied only on tab roots.
       expect(title.fontSize, 22);
       expect(title.fontWeight, FontWeight.w600);
       // A null family renders as tofu boxes in goldens; keep the theme's font.

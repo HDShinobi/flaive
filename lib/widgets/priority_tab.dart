@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lossless_music_download/l10n/app_localizations.dart';
 import '../models/installed_extension.dart';
 import '../providers/priority_provider.dart';
+import '../theme/app_tokens.dart';
 
 class PriorityTab extends ConsumerWidget {
   const PriorityTab({super.key});
@@ -46,7 +47,7 @@ class _PriorityBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + context.bottomInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -115,6 +116,7 @@ class _GroupSection extends StatelessWidget {
           )
         else
           ReorderableListView(
+            padding: EdgeInsets.zero,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             onReorder: onReorder,

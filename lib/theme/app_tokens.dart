@@ -112,10 +112,36 @@ class AppTokens extends ThemeExtension<AppTokens> {
 }
 
 abstract final class AppText {
+  // Heights stay at 1.1 or more: stacked accents (Ắ, Ồ) clip below that.
+  static const hero = TextStyle(
+    fontSize: 50,
+    height: 1.12,
+    fontWeight: FontWeight.w900,
+    letterSpacing: -1.8,
+  );
+  static const display = TextStyle(
+    fontSize: 42,
+    height: 1.12,
+    fontWeight: FontWeight.w900,
+    letterSpacing: -1.5,
+  );
   static const pageTitle = TextStyle(
-    fontSize: 28,
-    fontWeight: FontWeight.w600,
-    letterSpacing: -0.3,
+    fontSize: 34,
+    height: 1.2,
+    fontWeight: FontWeight.w900,
+    letterSpacing: -1.1,
+  );
+  static const heading = TextStyle(
+    fontSize: 22,
+    height: 1.25,
+    fontWeight: FontWeight.w900,
+    letterSpacing: -0.5,
+  );
+  static const tileTitle = TextStyle(
+    fontSize: 18,
+    height: 1.2,
+    fontWeight: FontWeight.w900,
+    letterSpacing: -0.4,
   );
   static const section = TextStyle(fontSize: 18, fontWeight: FontWeight.w600);
   static const title = TextStyle(fontSize: 16, fontWeight: FontWeight.w500);
@@ -140,4 +166,8 @@ abstract final class AppSpace {
 extension AppTokensX on BuildContext {
   AppTokens get tokens =>
       Theme.of(this).extension<AppTokens>() ?? AppTokens.dark;
+
+  /// Height hidden behind the floating tab bar. A scroll view that sets its
+  /// own padding must add this at the bottom; one without gets it by itself.
+  double get bottomInset => MediaQuery.paddingOf(this).bottom;
 }

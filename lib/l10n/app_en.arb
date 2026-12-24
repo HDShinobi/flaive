@@ -792,5 +792,14 @@
   "whatsNewImportBody": "Paste a Google Drive, transfer.it or Downcode link to download its songs.",
   "whatsNewTagsTitle": "Choose tags for downloads",
   "whatsNewTagsBody": "Decide what information is written to your music files.",
-  "whatsNewFixes": "Bug fixes and better stability."
+  "whatsNewFixes": "Bug fixes and better stability.",
+  "trackRedownload": "Download again",
+  "albumMinutes": "{count} min",
+  "@albumMinutes": {"placeholders": {"count": {"type": "int"}}},
+  "libraryCountSize": "{count} tracks · {size}",
+  "@libraryCountSize": {"placeholders": {"count": {"type": "int"}, "size": {"type": "String"}}},
+  "feedOpenAlbum": "Open album",
+  "feedOpenArtist": "Open artist",
+  "feedOpenPlaylist": "Open playlist",
+  "loading": "Loading"
 }

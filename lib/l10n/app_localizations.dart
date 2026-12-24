@@ -2953,6 +2953,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Bug fixes and better stability.'**
   String get whatsNewFixes;
+
+  /// No description provided for @trackRedownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download again'**
+  String get trackRedownload;
+
+  /// No description provided for @albumMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} min'**
+  String albumMinutes(int count);
+
+  /// No description provided for @libraryCountSize.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tracks · {size}'**
+  String libraryCountSize(int count, String size);
+
+  /// No description provided for @feedOpenAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'Open album'**
+  String get feedOpenAlbum;
+
+  /// No description provided for @feedOpenArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'Open artist'**
+  String get feedOpenArtist;
+
+  /// No description provided for @feedOpenPlaylist.
+  ///
+  /// In en, this message translates to:
+  /// **'Open playlist'**
+  String get feedOpenPlaylist;
+
+  /// No description provided for @loading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading'**
+  String get loading;
 }
 
 class _AppLocalizationsDelegate

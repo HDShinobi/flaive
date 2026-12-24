@@ -101,10 +101,14 @@ class _OnlineImportScreenState extends ConsumerState<OnlineImportScreen> {
     final state = ref.watch(onlineImportProvider);
     final result = state.value;
     final chosen = result?.tracks.where((e) => _selected.contains(e.id)).toList();
+    final fieldBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(28),
+      borderSide: BorderSide(color: Theme.of(context).colorScheme.outline),
+    );
 
     return Scaffold(
       appBar: _selected.isEmpty || result == null
-          ? AppBar(title: Text(t.importTitle, style: AppText.pageTitle))
+          ? AppBar(title: Text(t.importTitle))
           : AppBar(
               leading: IconButton(
                 key: const Key('selectionClear'),
@@ -145,9 +149,10 @@ class _OnlineImportScreenState extends ConsumerState<OnlineImportScreen> {
                   tooltip: t.importPaste,
                   onPressed: () => unawaited(_paste()),
                 ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
+                filled: true,
+                fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
+                border: fieldBorder,
+                enabledBorder: fieldBorder,
               ),
               onSubmitted: (_) => _open(),
             ),
@@ -314,7 +319,12 @@ class _Message extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpace.page),
+        padding: EdgeInsets.fromLTRB(
+          AppSpace.page,
+          AppSpace.page,
+          AppSpace.page,
+          AppSpace.page + context.bottomInset,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

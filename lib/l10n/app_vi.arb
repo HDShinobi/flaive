@@ -750,5 +750,12 @@
   "whatsNewImportBody": "Dán link Google Drive, transfer.it hoặc Downcode để tải về máy.",
   "whatsNewTagsTitle": "Chọn tag khi tải",
   "whatsNewTagsBody": "Tự chọn thông tin ghi vào file nhạc.",
-  "whatsNewFixes": "Sửa lỗi và chạy ổn định hơn."
+  "whatsNewFixes": "Sửa lỗi và chạy ổn định hơn.",
+  "trackRedownload": "Tải lại",
+  "albumMinutes": "{count} phút",
+  "libraryCountSize": "{count} bài · {size}",
+  "feedOpenAlbum": "Xem album",
+  "feedOpenArtist": "Xem nghệ sĩ",
+  "feedOpenPlaylist": "Xem playlist",
+  "loading": "Đang tải dữ liệu"
 }

@@ -176,11 +176,11 @@ class SettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(t.tabSettings, style: AppText.pageTitle)),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           AppSpace.page,
           0,
           AppSpace.page,
-          AppSpace.xl,
+          AppSpace.xl + context.bottomInset,
         ),
         children: [
           _SettingsGroup(

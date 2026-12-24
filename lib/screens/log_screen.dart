@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../engine_version.dart';
 import '../services/app_log.dart';
+import '../theme/app_tokens.dart';
 
 class LogScreen extends StatefulWidget {
   const LogScreen({super.key});
@@ -128,7 +129,12 @@ class _LogScreenState extends State<LogScreen> {
             child: entries.isEmpty
                 ? Center(child: Text(t.logsEmpty))
                 : ListView.builder(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      16,
+                      16,
+                      16 + context.bottomInset,
+                    ),
                     reverse: true,
                     itemCount: entries.length,
                     itemBuilder: (context, index) {

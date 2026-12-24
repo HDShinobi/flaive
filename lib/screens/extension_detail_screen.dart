@@ -5,6 +5,7 @@ import 'package:lossless_music_download/l10n/app_localizations.dart';
 import '../models/installed_extension.dart';
 import '../providers/extensions_provider.dart';
 import '../widgets/extension_settings_section.dart';
+import '../theme/app_tokens.dart';
 
 class ExtensionDetailScreen extends ConsumerWidget {
   final String id;
@@ -46,7 +47,7 @@ class ExtensionDetailScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(ext.displayName)),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + context.bottomInset),
         children: [
           // Header
           _buildHeader(context, ext),

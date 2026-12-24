@@ -16,6 +16,8 @@ import '../services/backend_bridge.dart';
 import '../providers/download_queue_provider.dart';
 import '../providers/extensions_provider.dart';
 import '../theme/app_tokens.dart';
+import '../widgets/album_track_row.dart';
+import '../widgets/cover_page.dart';
 import '../widgets/download_sheet.dart';
 import '../widgets/track_tile.dart';
 
@@ -29,6 +31,7 @@ class AlbumRouteArgs {
     required this.artist,
     this.coverUrl,
     this.resourceType = 'album',
+    this.heroTag,
   });
   final String id;
   final String name;
@@ -38,6 +41,9 @@ class AlbumRouteArgs {
   /// 'album' (default) or 'playlist' — selects the metadata resource type and
   /// the Spotify URL path. A playlist shows the same tracklist UI as an album.
   final String resourceType;
+
+  /// Matches the cover that was tapped, so it grows into this page's header.
+  final Object? heroTag;
 }
 
 // ---------------------------------------------------------------------------
@@ -299,117 +305,173 @@ class AlbumScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = AppLocalizations.of(context);
     final async = ref.watch(_albumDataProvider(args));
-    final cs = Theme.of(context).colorScheme;
-    final tokens = context.tokens;
+    final data = async.value;
+    final scheme = Theme.of(context).colorScheme;
+    final title = data?.name ?? args.name;
+    final artist = data?.artist ?? args.artist;
 
     return Scaffold(
-      appBar: AppBar(title: Text(args.name)),
-      body: async.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('$e')),
-        data: (data) {
-          final downloaded = ref.watch(downloadedTracksProvider(HistoryLookupBatch(data.tracks))).value ?? const <String>{};
-          final exportEntries = args.resourceType == 'playlist'
-              ? ref.watch(playlistExportEntriesProvider(HistoryLookupBatch(data.tracks))).value
-              : null;
-          return Column(
-            children: [
-              // Album header: cover + name + artist
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: SizedBox(
-                        width: 64,
-                        height: 64,
-                        child: data.coverUrl != null
-                            ? Image.network(data.coverUrl!, fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) => Container(
-                                  color: tokens.surface3,
-                                  child: Icon(Icons.album, color: cs.onSurfaceVariant),
-                                ))
-                            : Container(
-                                color: tokens.surface3,
-                                child: Icon(Icons.album, color: cs.onSurfaceVariant),
-                              ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            data.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(color: cs.onSurface),
-                          ),
-                          Text(
-                            data.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(color: cs.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+      body: CoverPage(
+        title: title,
+        url: data?.coverUrl ?? args.coverUrl,
+        heroTag: args.heroTag,
+        lead: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            LeadTitle(title),
+            if (artist.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                artist,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.title.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
                 ),
               ),
-              const SizedBox(height: 8),
-              if (data.tracks.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: () => _downloadAll(context, ref, data),
-                      icon: const Icon(Icons.download_outlined),
-                      label: Text(t.downloadAll),
-                    ),
-                  ),
-                ),
-              if (args.resourceType == 'playlist')
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  child: OutlinedButton.icon(
-                    onPressed: exportEntries?.isNotEmpty == true
-                        ? () => _exportM3u8(context, ref, data) : null,
-                    icon: const Icon(Icons.playlist_play),
-                    label: Text(t.exportM3u8),
-                  ),
-                ),
-              const Divider(height: 1),
-              if (data.tracks.isEmpty)
-                Expanded(child: Center(child: Text(t.noTracksFound)))
-              else
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: data.tracks.length,
-                    itemBuilder: (ctx, i) => TrackTile(
-                      track: data.tracks[i],
-                      onCopyLink: () => copyServiceTrackLink(ctx, data.tracks[i]),
-                      downloaded: downloaded.contains(historyLookupKey(data.tracks[i])),
-                      qualityHint: data.tracks[i].qualityBadge,
-                      onDownload: () => _onDownload(context, ref, data.tracks[i], data.name),
-                    ),
-                  ),
-                ),
             ],
-          );
-        },
+            if (data != null && data.tracks.isNotEmpty)
+              ..._summary(context, ref, data),
+            const SizedBox(height: 12),
+          ],
+        ),
+        slivers: [
+          if (data != null && data.tracks.isNotEmpty)
+            _tracks(context, ref, data)
+          else
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: async.when(
+                    loading: () => const CircularProgressIndicator(),
+                    error: (e, _) => Text('$e', textAlign: TextAlign.center),
+                    data: (_) =>
+                        Text(AppLocalizations.of(context).noTracksFound),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
+
+  List<Widget> _summary(BuildContext context, WidgetRef ref, AlbumData data) {
+    final t = AppLocalizations.of(context);
+    final facts = [
+      ?albumYear(data.tracks, args.resourceType),
+      t.albumTrackCount(data.tracks.length),
+      if (albumMinutes(data.tracks) case final minutes?)
+        t.albumMinutes(minutes),
+    ];
+    final playlist = args.resourceType == 'playlist';
+    final canExport =
+        playlist &&
+        ref
+                .watch(
+                  playlistExportEntriesProvider(
+                    HistoryLookupBatch(data.tracks),
+                  ),
+                )
+                .value
+                ?.isNotEmpty ==
+            true;
+
+    return [
+      const SizedBox(height: 6),
+      Text(
+        facts.join(' · '),
+        style: context.tokens.mono
+            .merge(AppText.body)
+            .copyWith(color: Theme.of(context).colorScheme.onSurface),
+      ),
+      const SizedBox(height: 16),
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 54)),
+          onPressed: () => _downloadAll(context, ref, data),
+          icon: const Icon(Icons.download_outlined),
+          label: Text(t.downloadAll),
+        ),
+      ),
+      if (playlist) ...[
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+            onPressed: canExport ? () => _exportM3u8(context, ref, data) : null,
+            icon: const Icon(Icons.playlist_play),
+            label: Text(t.exportM3u8),
+          ),
+        ),
+      ],
+    ];
+  }
+
+  Widget _tracks(BuildContext context, WidgetRef ref, AlbumData data) {
+    final downloaded =
+        ref
+            .watch(downloadedTracksProvider(HistoryLookupBatch(data.tracks)))
+            .value ??
+        const <String>{};
+    // Track numbers restart on every disc, so a box set is counted through.
+    final discs = data.tracks.map((track) => track.discNumber ?? 1).toSet();
+    return SliverList.builder(
+      itemCount: data.tracks.length,
+      itemBuilder: (context, i) {
+        final track = data.tracks[i];
+        final done = downloaded.contains(historyLookupKey(track));
+        void download() => _onDownload(context, ref, track, data.name);
+        void copyLink() => copyServiceTrackLink(context, track);
+        // Playlist songs come from different albums, so they keep a cover.
+        return args.resourceType == 'playlist'
+            ? TrackTile(
+                track: track,
+                onCopyLink: copyLink,
+                downloaded: done,
+                qualityHint: track.qualityBadge,
+                onDownload: download,
+              )
+            : AlbumTrackRow(
+                number: discs.length > 1
+                    ? i + 1
+                    : track.trackNumber ?? i + 1,
+                track: track,
+                albumArtist: data.artist,
+                downloaded: done,
+                onDownload: download,
+                onCopyLink: copyLink,
+              );
+      },
+    );
+  }
+}
+
+/// Release year shared by an album's songs. A playlist has none.
+@visibleForTesting
+String? albumYear(List<Track> tracks, String resourceType) {
+  if (resourceType != 'album') return null;
+  for (final track in tracks) {
+    final year = RegExp(r'^\d{4}').stringMatch(track.releaseDate ?? '');
+    if (year != null) return year;
+  }
+  return null;
+}
+
+/// Total length in minutes, or null when any song does not say how long it is.
+@visibleForTesting
+int? albumMinutes(List<Track> tracks) {
+  var total = 0;
+  for (final track in tracks) {
+    final ms = track.durationMs ?? 0;
+    if (ms <= 0) return null;
+    total += ms;
+  }
+  return total == 0 ? null : (total / 60000).ceil();
 }
