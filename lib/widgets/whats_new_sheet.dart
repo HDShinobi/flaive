@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_localizations.dart';
 import '../models/whats_new.dart';
 import '../providers/whats_new_provider.dart';
+import '../services/app_log.dart';
 import '../theme/app_tokens.dart';
 import 'whats_new_picture.dart';
 
@@ -11,27 +12,38 @@ import 'whats_new_picture.dart';
 Future<void> showWhatsNew(
   BuildContext context,
   WidgetRef ref,
-  WhatsNewEntry entry, {
-  void Function(ModalRoute<void> route)? onOpened,
-}) async {
+  WhatsNewEntry entry,
+) async {
   final store = ref.read(whatsNewStoreProvider);
-  await showModalBottomSheet<void>(
-    context: context,
-    useRootNavigator: true,
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final labels = MaterialLocalizations.of(context);
+  final route = ModalBottomSheetRoute<void>(
+    capturedThemes: InheritedTheme.capture(
+      from: context,
+      to: navigator.context,
+    ),
+    barrierLabel: labels.scrimLabel,
+    barrierOnTapHint: labels.scrimOnTapHint(labels.bottomSheetLabel),
+    modalBarrierColor: Theme.of(context).bottomSheetTheme.modalBarrierColor,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
     constraints: const BoxConstraints(maxWidth: 640),
-    builder: (context) {
-      onOpened?.call(ModalRoute.of<void>(context)!);
-      onOpened = null;
-      return FractionallySizedBox(
-        heightFactor: 0.84,
-        child: WhatsNewSheet(entry: entry),
-      );
-    },
+    builder: (_) => FractionallySizedBox(
+      heightFactor: 0.84,
+      child: WhatsNewSheet(entry: entry),
+    ),
   );
-  await store.markSeen(entry.version);
+  await ref.read(whatsNewSheetRouteProvider).push(navigator, route);
+  try {
+    await store.markSeen(entry.version);
+  } catch (e) {
+    AppLog.instance.add(
+      LogLevel.warning,
+      'WhatsNew',
+      'Could not mark ${entry.version} as seen: $e',
+    );
+  }
 }
 
 class WhatsNewSheet extends StatefulWidget {
@@ -92,21 +104,25 @@ class _WhatsNewSheetState extends State<WhatsNewSheet> {
         const SizedBox(height: AppSpace.lg),
       ],
     );
+    Widget inset(Widget child, [double side = AppSpace.lg]) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: side),
+      child: child,
+    );
+
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(
-        AppSpace.sm,
-        0,
-        AppSpace.sm,
-        AppSpace.lg,
-      ),
+      minimum: const EdgeInsets.only(bottom: AppSpace.lg),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final scrollHeader = constraints.maxHeight < 320;
+          // Leave 304 logical pixels for the illustrated track tiles at 320.
+          final pictureInset = constraints.maxWidth < 304 + 2 * AppSpace.lg
+              ? AppSpace.sm
+              : AppSpace.lg;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!scrollHeader) header,
+              if (!scrollHeader) inset(header),
               Expanded(
                 child: Semantics(
                   value: t.whatsNewPage(_index + 1, count),
@@ -120,29 +136,33 @@ class _WhatsNewSheetState extends State<WhatsNewSheet> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (scrollHeader) header,
-                            Row(
-                              children: [
-                                Icon(card.icon, color: colors.primary),
-                                const SizedBox(width: AppSpace.sm),
-                                Expanded(
-                                  child: Text(
-                                    card.title(t),
-                                    style: AppText.section,
+                            if (scrollHeader) inset(header),
+                            inset(
+                              Row(
+                                children: [
+                                  Icon(card.icon, color: colors.primary),
+                                  const SizedBox(width: AppSpace.sm),
+                                  Expanded(
+                                    child: Text(
+                                      card.title(t),
+                                      style: AppText.section,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                             const SizedBox(height: AppSpace.sm),
-                            Text(card.body(t), style: AppText.body),
+                            inset(Text(card.body(t), style: AppText.body)),
                             if (card.picture case final picture?) ...[
                               const SizedBox(height: AppSpace.lg),
-                              WhatsNewPictureView(picture),
+                              inset(WhatsNewPictureView(picture), pictureInset),
                             ],
                             if (index == count - 1 &&
                                 entry.extraLine != null) ...[
                               const SizedBox(height: AppSpace.md),
-                              Text(entry.extraLine!(t), style: AppText.body),
+                              inset(
+                                Text(entry.extraLine!(t), style: AppText.body),
+                              ),
                             ],
                           ],
                         ),
@@ -174,10 +194,12 @@ class _WhatsNewSheetState extends State<WhatsNewSheet> {
                     ],
                   ),
                 ),
-              FilledButton(
-                onPressed: _advance,
-                child: Text(
-                  _index == count - 1 ? t.whatsNewDone : t.whatsNewNext,
+              inset(
+                FilledButton(
+                  onPressed: _advance,
+                  child: Text(
+                    _index == count - 1 ? t.whatsNewDone : t.whatsNewNext,
+                  ),
                 ),
               ),
             ],

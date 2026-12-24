@@ -18,16 +18,17 @@ void main() {
       WhatsNewEntry(version: version, cards: [card]),
   ];
   const cases = [
-    ('0.16.0', false, null, null),
-    ('0.16.0', true, '0.16.0', null),
-    ('0.16.0', true, null, '0.16.0'),
-    ('0.16.1', true, '0.16.0', null),
-    ('0.16.1', true, null, '0.16.0'),
-    ('0.17.0', true, null, '0.17.0'),
-    ('0.18.0', true, null, null),
-    ('0.15.0', true, null, null),
-    ('0.16.0', true, 'garbage', '0.16.0'),
-    ('0.16.0', true, '0.17.0', null),
+    ('0.16.0', false, null, null),        // still in onboarding
+    ('0.16.0', true, '0.16.0', null),     // new install, or opened again
+    ('0.16.0', true, null, '0.16.0'),     // 0.15.0 upgrader, nothing stored
+    ('0.16.1', true, '0.16.0', null),     // bug-fix release, already seen
+    ('0.16.1', true, null, '0.16.0'),     // skipped 0.16.0
+    ('0.17.0', true, null, '0.17.0'),     // newest only
+    ('0.17.0', true, '0.16.0', '0.17.0'), // upgrade from a seen release
+    ('0.18.0', true, null, null),         // new series without its own entry
+    ('0.15.0', true, null, null),         // before the first entry
+    ('0.16.0', true, 'garbage', '0.16.0'), // invalid stored version
+    ('0.16.0', true, '0.17.0', null),     // downgrade
   ];
   for (final (version, onboarded, lastSeen, expected) in cases) {
     test(

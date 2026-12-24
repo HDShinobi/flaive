@@ -1,7 +1,9 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Overridable in tests.
 final readAppVersionProvider = Provider<Future<String> Function()>(
   (_) => () async => (await PackageInfo.fromPlatform()).version,
 );
@@ -25,6 +27,7 @@ final whatsNewStoreProvider = Provider<WhatsNewStore>((_) => WhatsNewStore());
 class WhatsNewLaunchClaim {
   bool _claimed = false;
 
+  /// True the first time it is called in a process, false afterwards.
   bool claim() {
     if (_claimed) return false;
     _claimed = true;
@@ -34,4 +37,28 @@ class WhatsNewLaunchClaim {
 
 final whatsNewLaunchClaimProvider = Provider<WhatsNewLaunchClaim>(
   (_) => WhatsNewLaunchClaim(),
+);
+
+class WhatsNewSheetRoute {
+  Route<void>? _route;
+
+  Future<void> push(NavigatorState navigator, Route<void> route) async {
+    _route = route;
+    try {
+      await navigator.push(route);
+    } finally {
+      if (identical(_route, route)) _route = null;
+    }
+  }
+
+  void removeIfActive() {
+    final route = _route;
+    if (route != null && route.isActive) {
+      route.navigator?.removeRoute(route);
+    }
+  }
+}
+
+final whatsNewSheetRouteProvider = Provider<WhatsNewSheetRoute>(
+  (_) => WhatsNewSheetRoute(),
 );

@@ -40,7 +40,6 @@ class _MainShellState extends ConsumerState<MainShell> {
   String? _handledInitialUrl;
   bool _receivedGrant = false;
   bool _handledSharedUrl = false;
-  ModalRoute<void>? _launchSheetRoute;
 
   // Opens the browser challenge for the extension a failed download actually
   // needs (backend-reported, not the user-chosen source), throttles duplicate
@@ -116,16 +115,7 @@ class _MainShellState extends ConsumerState<MainShell> {
     );
     if (entry == null || _handledSharedUrl || _receivedGrant) return;
 
-    try {
-      await showWhatsNew(
-        context,
-        ref,
-        entry,
-        onOpened: (route) => _launchSheetRoute = route,
-      );
-    } finally {
-      _launchSheetRoute = null;
-    }
+    await showWhatsNew(context, ref, entry);
   }
 
   Future<void> _maybeCheckForUpdate() async {
@@ -194,10 +184,7 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   Future<void> _handleSharedUrl(String shared) async {
     _handledSharedUrl = true;
-    final route = _launchSheetRoute;
-    if (route != null && route.isActive) {
-      route.navigator?.removeRoute(route);
-    }
+    ref.read(whatsNewSheetRouteProvider).removeIfActive();
     final url = firstWebLink(shared) ?? shared;
     widget.shell.goBranch(0, initialLocation: widget.shell.currentIndex == 0);
     if (!context.mounted) return;

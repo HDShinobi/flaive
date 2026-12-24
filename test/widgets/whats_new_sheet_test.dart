@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lossless_music_download/l10n/app_localizations.dart';
 import 'package:lossless_music_download/models/whats_new.dart';
 import 'package:lossless_music_download/providers/whats_new_provider.dart';
+import 'package:lossless_music_download/services/app_log.dart';
 import 'package:lossless_music_download/theme/app_theme.dart';
 import 'package:lossless_music_download/widgets/whats_new_picture.dart';
 import 'package:lossless_music_download/widgets/whats_new_sheet.dart';
@@ -15,12 +16,27 @@ class _Store extends WhatsNewStore {
   Future<void> markSeen(String version) async => seen.add(version);
 }
 
+class _ThrowingStore extends _Store {
+  @override
+  Future<void> markSeen(String version) async =>
+      throw StateError('write failed');
+}
+
 void main() {
   final entry = whatsNewEntries.singleWhere((e) => e.version == '0.16.0');
   final sheet = find.byType(WhatsNewSheet);
   final picture = find.byType(WhatsNewPictureView);
   final next = find.text('Tiếp theo');
   final done = find.text('Xong');
+  final dots = find.descendant(
+    of: sheet,
+    matching: find.byWidgetPredicate(
+      (w) =>
+          w is Container &&
+          w.decoration is BoxDecoration &&
+          (w.decoration as BoxDecoration).shape == BoxShape.circle,
+    ),
+  );
   const fixes = 'Sửa lỗi và chạy ổn định hơn.';
 
   Future<_Store> open(
@@ -28,8 +44,9 @@ void main() {
     String locale = 'vi',
     double scale = 1,
     WhatsNewEntry? custom,
+    _Store? overrideStore,
   }) async {
-    final store = _Store();
+    final store = overrideStore ?? _Store();
     final nav = GlobalKey<NavigatorState>();
     await tester.pumpWidget(
       ProviderScope(
@@ -71,12 +88,65 @@ void main() {
     return store;
   }
 
+  testWidgets('sheet content has 16 logical pixels on each side', (
+    tester,
+  ) async {
+    await open(tester);
+    final bounds = tester.getRect(sheet);
+    final t = AppLocalizations.of(tester.element(sheet));
+    for (final child in [
+      find.text(t.whatsNewImportBody),
+      find.byType(FilledButton),
+    ]) {
+      final rect = tester.getRect(child);
+      expect(rect.left - bounds.left, 16);
+      expect(bounds.right - rect.right, 16);
+    }
+  });
+
+  testWidgets('Next during animation stops on card two of three', (
+    tester,
+  ) async {
+    final store = await open(
+      tester,
+      custom: WhatsNewEntry(
+        version: entry.version,
+        cards: [...entry.cards, entry.cards.first],
+      ),
+    );
+    await tester.tap(next);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.text('Chọn tag khi tải'), findsOneWidget);
+    expect(next, findsOneWidget);
+    expect(store.seen, isEmpty);
+  });
+
+  testWidgets('failed markSeen logs a warning after dismissal', (tester) async {
+    await open(tester, overrideStore: _ThrowingStore());
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(tester.takeException(), isNull);
+    final log = AppLog.instance.entries.last;
+    expect(log.level, LogLevel.warning);
+    expect(log.tag, 'WhatsNew');
+    expect(log.message, contains(entry.version));
+  });
+
   testWidgets('shows body before illustration and fixes only on last page', (
     tester,
   ) async {
     await open(tester);
     expect(find.text('FLAIVE 0.16.0'), findsOneWidget);
-    expect(find.text('Có gì mới'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.text('Có gì mới')),
+      isSemantics(isHeader: true),
+    );
+    expect(find.semantics.byValue('Trang 1/2'), findsOneWidget);
+    expect(dots, findsNWidgets(2));
     expect(find.text('Nhập nhạc từ link'), findsOneWidget);
     expect(next, findsOneWidget);
     expect(done, findsNothing);
@@ -89,6 +159,7 @@ void main() {
     await tester.tap(next);
     await tester.pumpAndSettle();
     expect(find.text('Chọn tag khi tải'), findsOneWidget);
+    expect(find.semantics.byValue('Trang 2/2'), findsOneWidget);
     expect(find.text(fixes), findsOneWidget);
     expect(done, findsOneWidget);
   });
@@ -103,7 +174,6 @@ void main() {
         case 'done':
         case 'double tap':
           await tester.tap(next);
-          if (action == 'double tap') await tester.tap(next);
           await tester.pumpAndSettle();
           expect(find.text('Chọn tag khi tải'), findsOneWidget);
           expect(store.seen, isEmpty);
@@ -181,5 +251,6 @@ void main() {
     );
     expect(done, findsOneWidget);
     expect(picture, findsNothing);
+    expect(dots, findsNothing);
   });
 }

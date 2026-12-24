@@ -86,6 +86,7 @@ void main() {
       await c.read(onboardingSeenProvider.notifier).complete();
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('onboarding_seen'), isTrue);
+      expect(prefs.getString('whats_new_last_seen'), isNull);
     });
   });
 
