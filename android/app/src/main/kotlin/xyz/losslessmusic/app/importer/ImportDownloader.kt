@@ -1,6 +1,7 @@
 package xyz.losslessmusic.app.importer
 
 import org.json.JSONObject
+import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -54,7 +55,7 @@ internal class ImportDownloader(private val hosts: ImportHosts, private val retr
         val part = File(folder, ".${ImportFile.idOf(source.getJSONObject("file")).take(16)}.part")
         try {
             fetch(file, size, part, cancel, onProgress)
-            return publish(part, target) to false
+            return publish(part, target)
         } finally {
             part.delete()
         }
@@ -122,18 +123,34 @@ internal class ImportDownloader(private val hosts: ImportHosts, private val retr
     }
 
     /** Never replaces a different file that already has this name. */
-    private fun publish(part: File, target: File): File {
+    private fun publish(part: File, target: File): Pair<File, Boolean> {
         for (number in 1..99) {
             val candidate = if (number == 1) target else
                 File(target.parentFile, "${target.nameWithoutExtension} ($number).${target.extension}")
             try {
                 Files.move(part.toPath(), candidate.toPath())
-                return candidate
+                return candidate to false
             } catch (_: FileAlreadyExistsException) {
-                if (candidate.isFile && candidate.length() == part.length()) return candidate
+                if (candidate.isFile && sameContent(part, candidate)) return candidate to true
             }
         }
         error("Too many files named ${target.name}")
+    }
+
+    private fun sameContent(part: File, candidate: File): Boolean {
+        if (part.length() != candidate.length()) return false
+        part.inputStream().use { source ->
+            DataInputStream(candidate.inputStream()).use { existing ->
+                val left = ByteArray(DEFAULT_BUFFER_SIZE)
+                val right = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    val count = source.read(left)
+                    if (count < 0) return existing.read() == -1
+                    existing.readFully(right, 0, count)
+                    for (i in 0 until count) if (left[i] != right[i]) return false
+                }
+            }
+        }
     }
 
     private fun saveCover(source: JSONObject, folder: File, cancel: ImportCancel) {

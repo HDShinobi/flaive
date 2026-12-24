@@ -273,6 +273,31 @@ class ImporterTest {
         assertEquals("mine", File(root, "Bài.flac").readText())
     }
 
+    @Test fun `skips a numbered file with the same size but different bytes`() {
+        val bytes = song(1000)
+        driveFiles["song-file-001"] = Hosted("Bài.flac", bytes)
+        File(root, "Bài.flac").writeText("mine")
+        File(root, "Bài (2).flac").writeBytes(song(1000, 2))
+        val result = download(tracks(resolve(driveLink("song-file-001"))).single())
+        assertEquals(File(root, "Bài (3).flac"), File(result.getString("file_path")))
+        assertFalse(result.getBoolean("already_exists"))
+        assertArrayEquals(bytes, File(root, "Bài (3).flac").readBytes())
+        assertEquals("mine", File(root, "Bài.flac").readText())
+        assertArrayEquals(song(1000, 2), File(root, "Bài (2).flac").readBytes())
+    }
+
+    @Test fun `reports an identical numbered file as already existing`() {
+        val bytes = song(1000)
+        driveFiles["song-file-001"] = Hosted("Bài.flac", bytes)
+        File(root, "Bài.flac").writeText("mine")
+        val existing = File(root, "Bài (2).flac")
+        existing.writeBytes(bytes)
+        val result = download(tracks(resolve(driveLink("song-file-001"))).single())
+        assertEquals(existing, File(result.getString("file_path")))
+        assertTrue(result.getBoolean("already_exists"))
+        assertEquals(setOf("Bài.flac", existing.name), root.list()!!.toSet())
+    }
+
     @Test fun `reads 64-bit indexes, leading data and legacy names`() {
         val bytes = song(500)
         val plain = zip(Triple("A/01 x.mp3", bytes, true))
