@@ -28,8 +28,8 @@
 
 ---
 
-**Flaive** downloads high-resolution audio, **proves it's truly lossless** with a
-spectral-frequency analysis of every file, and streams your verified library to any player
+**Flaive** downloads high-resolution audio, **lets you check it's truly lossless** with a
+spectral-frequency analysis of any file, and streams your library to any player
 on your local network. It is **not a music player** — it's the piece that *builds and serves*
 a trustworthy hi-fi library to the players you already love (PureBit, UAPP, Poweramp…).
 
@@ -43,12 +43,12 @@ up-front. Nothing activates on its own — and no music sources are bundled.
 
 | | Feature | What it does |
 |---|---|---|
-| 🔬 | **Verifiable lossless** | Auto-generates a spectrogram for every download. A real FLAC keeps the full frequency range; an MP3-320 faked as FLAC gets cut off around ~16 kHz. You *see* the difference instead of trusting a filename. |
+| 🔬 | **Verifiable lossless** | Shows the spectrogram of any song in your library. A real FLAC keeps the full frequency range; an MP3-320 faked as FLAC gets cut off around 20 kHz. You *see* the difference instead of trusting a filename. |
 | 🧩 | **Bring-your-own sources** | Downloads run through sandboxed JS extensions **you** install. The app declares no built-in sources and grants each extension only the domains it needs. |
 | 🔁 | **Multi-source + auto-fallback** | When one source fails or rate-limits (HTTP 429), it honors the server's `Retry-After` and falls back to the next source — batch and full-album downloads recover cleanly. |
 | 🏷️ | **Rich metadata, done right** | Embeds tags, cover art, synced lyrics (`.lrc` sidecar) and ReplayGain so your player behaves consistently across the whole library. |
 | 📡 | **Serve your library** | Broadcasts the verified library over **DLNA/UPnP** to any renderer on your LAN. |
-| 🔐 | **Safe self-updates** | Distributed as a direct APK. Every release publishes a **SHA-256** hash, and the app verifies each new build before installing. |
+| 🔐 | **Safe self-updates** | Distributed as a direct APK. The app tells you when a new version is out and downloads it from GitHub. Every release publishes a **SHA-256** hash you can check. |
 
 ---
 
@@ -61,7 +61,7 @@ up-front. Nothing activates on its own — and no music sources are bundled.
 3. Enable *Install unknown apps* for your browser/file manager, then open the APK.
 
 ```
-https://github.com/HDShinobi/flaive/releases/download/v0.16.0/flaive-v0.16.0.apk
+https://github.com/HDShinobi/flaive/releases/download/v1.0.0/flaive-v1.0.0.apk
 ```
 
 ---

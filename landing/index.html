@@ -1,679 +1,432 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Flaive · Sở hữu nhạc lossless đích thực, chất lượng có thể kiểm chứng</title>
-<meta name="description" data-vi="Ứng dụng Android tải nhạc lossless chất lượng cao, tự động phân tích phổ tần để xác thực chất lượng thực tế, và chia sẻ thư viện nhạc nội bộ qua DLNA. Dự án đang phát triển." data-en="An Android app to download high-quality lossless audio, verify quality via spectrum analysis, and serve your library locally over DLNA." content="Ứng dụng Android tải nhạc lossless chất lượng cao, tự động phân tích phổ tần để xác thực chất lượng thực tế, và chia sẻ thư viện nhạc nội bộ qua DLNA. Dự án đang phát triển."/>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flaive: tải nhạc lossless và soi phổ từng bài trên Android</title>
+<meta name="description" content="Ứng dụng Android miễn phí để tải nhạc lossless, soi phổ từng bài, giữ thư viện ngăn nắp và phát cho mọi máy nghe trong nhà qua Wi-Fi.">
+<link rel="canonical" href="https://losslessmusic.xyz/">
+<meta name="theme-color" content="#eceff0">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Flaive">
+<meta property="og:url" content="https://losslessmusic.xyz/">
+<meta property="og:title" content="Lossless thật. Nhìn là biết.">
+<meta property="og:description" content="Ứng dụng Android miễn phí để tải nhạc lossless và soi phổ từng bài.">
+<meta property="og:image" content="https://losslessmusic.xyz/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="assets/mark.svg">
+<link rel="apple-touch-icon" href="app-icon.png">
+<link rel="preload" href="assets/fonts/bvp-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/bvp-400.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+/* Be Vietnam Pro and JetBrains Mono, both SIL OFL 1.1, subset for Vietnamese and English. */
+@font-face{font-family:BVP;font-weight:400;font-display:swap;src:url(assets/fonts/bvp-400.woff2) format("woff2")}
+@font-face{font-family:BVP;font-weight:500;font-display:swap;src:url(assets/fonts/bvp-500.woff2) format("woff2")}
+@font-face{font-family:BVP;font-weight:600;font-display:swap;src:url(assets/fonts/bvp-600.woff2) format("woff2")}
+@font-face{font-family:BVP;font-weight:700;font-display:swap;src:url(assets/fonts/bvp-700.woff2) format("woff2")}
+@font-face{font-family:JBM;font-display:swap;src:url(assets/fonts/jbm-400.woff2) format("woff2")}
 
-  :root {
-    --bg:        #0b0d10;
-    --bg-2:      #0e1115;
-    --surface:   #14181d;
-    --surface-2: #181d23;
-    --border:    #242b32;
-    --border-2:  #2e373f;
-    --text:      #e9edf1;
-    --muted:     #9aa4ad;
-    --faint:     #6b757d;
-    --accent:    #1DB954;
-    --accent-d:  #169c47;
-    --accent-bg: rgba(29,185,84,.10);
-    --accent-bd: rgba(29,185,84,.30);
-    --radius:    14px;
-    --maxw:      1080px;
-    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Be Vietnam Pro", system-ui, sans-serif;
-    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Roboto Mono", Menlo, monospace;
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#eceff0;--ink:#121518;--mut:#4d565b;--line:rgba(18,21,24,.12);--green:#1DB954;--on-green:#06140c;
+  --pad:max(clamp(20px,5vw,80px),calc((100vw - 1320px)/2));
+  --ease:cubic-bezier(.16,1,.3,1);
+}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.55 BVP,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:6px}
+h1,h2,h3{text-wrap:balance}
+h2{font-weight:700;font-size:clamp(34px,4.6vw,66px);line-height:1.1;letter-spacing:-.04em}
+h2 span{display:block}
+.lead{margin-top:20px;font-size:clamp(16px,1.35vw,19px);color:var(--mut);max-width:30em;text-wrap:pretty}
+.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:12px;z-index:9;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:99px}
+
+nav{position:absolute;inset:0 0 auto;z-index:5;height:76px;padding:0 var(--pad);display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:500}
+.brand{display:flex;align-items:center;gap:3px;margin-left:-8px;font-size:20px;font-weight:700;letter-spacing:-.02em}
+.links{display:flex;gap:8px;align-items:center;margin-right:-12px}
+.links a,.links button{padding:12px;border:0;background:none;cursor:pointer;font-weight:500}
+.links a:hover,.links button:hover,.fl a:hover,.txt:hover{text-decoration:underline;text-underline-offset:5px}
+
+.btn{display:inline-flex;align-items:center;height:56px;padding:0 30px;border-radius:99px;background:var(--green);color:var(--on-green);font-weight:600;font-size:17px;white-space:nowrap;transition:background .2s,transform .2s var(--ease)}
+.btn:hover{background:#22c95d}.btn:active{transform:scale(.98)}.btn:focus-visible{border-radius:99px}
+.txt{font-weight:500;font-size:17px;white-space:nowrap;padding:14px 4px}
+
+.phone{aspect-ratio:390/844;border-radius:13.5%/6.24%;background:#050607;overflow:hidden;position:relative;box-shadow:0 0 0 1px rgba(0,0,0,.2),0 50px 90px -30px rgba(18,30,40,.5)}
+.phone img{position:absolute;inset:1.15% 2.4%;width:95.2%;height:97.7%;border-radius:11.6%/5.4%;object-fit:cover}
+
+/* Opening */
+.hero{--h:max(100svh,680px);position:relative;height:var(--h);max-height:1100px;overflow:hidden}
+@media(min-height:1100px){.hero{--h:1100px}}
+.copy{position:absolute;inset:0 var(--pad) auto;top:clamp(92px,12.5vh,124px);text-align:center;z-index:3}
+h1{font-weight:700;letter-spacing:-.045em;line-height:1.08;font-size:clamp(43px,5.6vw,84px)}
+.sub{margin:18px auto 26px;font-size:clamp(16px,1.35vw,20px);color:var(--mut);max-width:28em;text-wrap:pretty}
+.cta{display:flex;gap:26px;align-items:center;justify-content:center}
+.fan{position:absolute;left:50%;bottom:0;width:0;height:0;perspective:1500px;transform-style:preserve-3d}
+.cv{--x:calc(var(--h)*(var(--s)*(.27 + (var(--a) - 1)*.22) - .115));position:absolute;bottom:calc(var(--h)*.02);left:var(--x);width:calc(var(--h)*.23);aspect-ratio:1;border-radius:14px;overflow:hidden;box-shadow:0 40px 60px -30px rgba(18,30,40,.5);transform:rotateY(calc(var(--s)*(14deg + var(--a)*9deg)*-1)) translateZ(calc(-60px + var(--a)*30px))}
+.cv img{width:100%;height:100%}
+.hero .phone{position:absolute;z-index:2;left:50%;margin-left:calc(var(--h)*-.19);bottom:calc(var(--h)*-.34);width:calc(var(--h)*.38)}
+
+/* Spectrum */
+.spec{position:relative;height:100svh;min-height:680px;max-height:1000px;overflow:hidden;background:#e4e9e9}
+.spec canvas{position:absolute;inset:0;width:100%;height:100%}
+.spec .t{position:absolute;z-index:2;left:var(--pad);right:var(--pad);top:11%}
+.spec .lead{min-height:3.1em}
+.sw{position:absolute;z-index:3;left:50%;transform:translateX(-50%);bottom:36px;display:flex;background:#f8faf9;border-radius:99px;padding:5px;box-shadow:inset 0 0 0 1px var(--line)}
+.sw button{font-weight:500;font-size:15px;color:var(--mut);background:none;border:0;height:46px;padding:0 22px;border-radius:99px;cursor:pointer;white-space:nowrap;transition:background .25s,color .25s}
+.sw button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.sw button:focus-visible{border-radius:99px}
+.cut{position:absolute;z-index:2;font:13px JBM,monospace;color:var(--mut);transform:translateX(-50%);white-space:nowrap}
+
+/* Tiles */
+.tiles{display:grid;grid-template-columns:repeat(12,1fr);gap:18px;padding:130px var(--pad) 0}
+.tiles>h2{grid-column:1/-1;margin-bottom:36px}
+.tl{position:relative;border-radius:24px;overflow:hidden;min-height:470px;padding:36px}
+.tl h3{font-size:clamp(24px,2.2vw,32px);font-weight:700;letter-spacing:-.03em;line-height:1.15}
+.tl p{margin-top:12px;max-width:21em;text-wrap:pretty}
+.t1{grid-column:span 7;background:#10181c url(assets/rain.webp) 70% 50%/cover;color:#f1f4f2}
+.t1 .phone{position:absolute;right:7%;top:46px;width:270px}
+.t1 h3{max-width:8em}.t1 p{max-width:15em;color:#dbe3e6}
+.t2{grid-column:span 5;background:#e2b04a url(assets/stairs.webp) 12% 100%/cover;color:#15130b;display:flex;flex-direction:column;justify-content:flex-end}
+.t3{grid-column:span 5;background:#fafcfb;min-height:500px}
+.t3 .phone{position:absolute;left:50%;margin-left:-135px;top:232px;width:270px}.t3 p{color:var(--mut)}
+.t4{grid-column:span 7;background:#10231a;color:#f1f4f2;display:grid;grid-template-columns:1fr 1fr;gap:38px 40px;align-content:center;padding:48px}
+.t4 h3{font-size:21px;letter-spacing:-.015em}.t4 p{color:#c0cfc6;margin-top:8px}
+
+/* Everything it does: the phone follows the group being read */
+.all{padding:150px var(--pad) 40px}
+.duo{display:grid;grid-template-columns:minmax(260px,320px) 1fr;gap:clamp(48px,9vw,140px);margin-top:28px}
+.stick{position:sticky;top:max(24px,calc(50svh - 346px));align-self:start;margin:70px 0 90px}
+.stick img{opacity:0;transition:opacity .55s var(--ease)}.stick img.on{opacity:1}
+.grp{padding:70px 0 90px;min-height:min(70svh,640px);display:flex;flex-direction:column;justify-content:center}
+.grp>img{display:none}
+.grp>h3{font-size:clamp(26px,2.7vw,38px);font-weight:700;letter-spacing:-.035em;line-height:1.15}
+.grp dl{display:grid;grid-template-columns:1fr 1fr;gap:30px 44px;margin-top:30px}
+.grp dt{font-weight:600;font-size:19px;letter-spacing:-.01em}
+.grp dd{color:var(--mut);margin-top:6px;text-wrap:pretty}
+
+/* Download */
+.get{padding:110px var(--pad) 0;text-align:center}
+.get h2{font-size:clamp(46px,7vw,104px);margin-bottom:34px}
+.req{font-size:15px;color:var(--mut);margin-top:24px}
+.sha{font:12.5px/1.6 JBM,monospace;color:var(--mut);margin-top:12px;overflow-wrap:anywhere}
+.steps{list-style:none;display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:44px;text-align:left;padding:84px var(--pad) 120px}
+.steps h3{font-weight:600;font-size:20px;letter-spacing:-.015em}.steps p{color:var(--mut);margin-top:8px;max-width:26em;text-wrap:pretty}
+
+footer{padding:64px var(--pad) 48px;border-top:1px solid var(--line)}
+.fg{display:flex;justify-content:space-between;gap:48px}
+.sup{display:flex;gap:26px;align-items:center}.sup img{width:116px;height:116px;border-radius:12px;background:#fff}
+.sup h3{font-weight:600;font-size:21px;letter-spacing:-.015em}.sup p{color:var(--mut);margin-top:8px;max-width:27em}
+.fl{display:grid;grid-template-columns:auto auto;gap:4px 28px;align-content:start;font-weight:500}.fl a{padding:10px 0}
+.dis{margin-top:48px;font-size:13.5px;color:var(--mut);max-width:58em}
+
+@media(max-width:1180px){.t1,.t4{grid-column:1/-1}.t2,.t3{grid-column:span 6}}
+@media(max-width:1020px){
+  .duo{grid-template-columns:minmax(220px,260px) 1fr;gap:44px}.stick{top:max(24px,calc(50svh - 281px))}
+  .grp dl{grid-template-columns:1fr;gap:22px}
+}
+@media(max-width:760px){
+  nav{height:64px}.links a{display:none}
+  .btn{height:54px;padding:0 24px;font-size:16px}.txt{font-size:16px}.cta{gap:18px}
+  .copy{top:84px}
+  .cv{width:calc(var(--h)*.17);bottom:calc(var(--h)*.05);--x:calc(var(--h)*(var(--s)*(.2 + (var(--a) - 1)*.16) - .085))}
+  .cv[data-far]{display:none}
+  .hero .phone{width:calc(var(--h)*.29);margin-left:calc(var(--h)*-.145);bottom:calc(var(--h)*-.2)}
+  .sw{left:var(--pad);right:var(--pad);transform:none}.sw button{flex:1;padding:0;font-size:14.5px}
+  .tiles{padding-top:80px;gap:14px}.tiles>h2{margin-bottom:22px}
+  .tl{grid-column:1/-1;padding:28px}
+  .t1{min-height:640px;background-image:linear-gradient(180deg,rgba(12,14,16,.88) 20%,rgba(12,14,16,0) 50%),url(assets/rain.webp)}
+  .t1 .phone{right:50%;margin-right:-115px;top:236px;width:230px}.t1 h3,.t1 p,.t3 p{max-width:none}
+  .t2{min-height:400px}.t3{min-height:560px}.t3 .phone{top:236px}
+  .t4{grid-template-columns:1fr;gap:28px;padding:32px 28px}
+  .all{padding:90px var(--pad) 0}.duo{display:block;margin-top:0}.stick{display:none}
+  .grp{padding:44px 0 26px;min-height:0;display:block}
+  .grp>img{display:block;width:100%;height:auto;aspect-ratio:6/5;object-fit:cover;object-position:50% 0;border-radius:24px;margin-bottom:26px;background:#0c0e10}
+  .grp>img.mid{object-position:50% 55%}.grp>img.low{object-position:50% 78%}
+  .get{padding-top:70px}.steps{grid-template-columns:1fr;gap:26px;padding:60px var(--pad) 80px}
+  .fg{flex-direction:column}.sup img{display:none}.dis{margin-top:32px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .cv{animation:deal 1.1s var(--ease) backwards;animation-delay:calc(.1s + var(--a)*.07s)}
+  @keyframes deal{from{transform:translate3d(calc(var(--h)*-.1 - var(--x)),30%,-160px);opacity:0}}
+  .hero .phone{animation:rise 1s var(--ease) backwards}
+  @keyframes rise{from{transform:translateY(16%)}}
+  @supports(animation-timeline:view()){
+    .t1 .phone,.t3 .phone{animation:lift linear both;animation-timeline:view();animation-range:entry 0% cover 55%}
+    @keyframes lift{from{transform:translateY(90px)}}
   }
-
-  html { scroll-behavior: smooth; }
-  body {
-    background: var(--bg); color: var(--text);
-    font-family: var(--sans); line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
-  }
-  a { color: inherit; text-decoration: none; }
-  ::selection { background: var(--accent); color: #06140c; }
-
-  .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 1.5rem; }
-  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-
-  /* grain */
-  .grain {
-    position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: .035;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  }
-
-  /* ── NAV ── */
-  nav {
-    position: sticky; top: 0; z-index: 50; height: 62px;
-    background: rgba(11,13,16,.78); backdrop-filter: blur(14px);
-    border-bottom: 1px solid var(--border);
-  }
-  .nav-in { height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-  .brand { display: inline-flex; align-items: center; gap: .6rem; font-weight: 700; letter-spacing: -.01em; }
-  .brand svg { display: block; }
-  .nav-right { display: flex; align-items: center; gap: .5rem; }
-  .nav-link { color: var(--muted); font-size: .9rem; font-weight: 500; padding: .4rem .6rem; transition: color .2s; }
-  .nav-link:hover { color: var(--text); }
-
-  .lang {
-    display: inline-flex; border: 1px solid var(--border-2); border-radius: 999px; overflow: hidden;
-    font-family: var(--mono); font-size: .72rem; letter-spacing: .04em;
-  }
-  .lang button {
-    background: transparent; color: var(--faint); border: 0; cursor: pointer;
-    padding: .32rem .62rem; font: inherit; transition: color .2s, background .2s;
-  }
-  .lang button.on { background: var(--accent-bg); color: var(--accent); }
-
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
-    font-weight: 650; font-size: .92rem; border-radius: 999px; cursor: pointer;
-    padding: .7rem 1.3rem; border: 1px solid transparent; transition: transform .15s, background .2s, border-color .2s;
-    white-space: nowrap;
-  }
-  .btn:active { transform: translateY(1px); }
-  .btn-primary { background: var(--accent); color: #06140c; }
-  .btn-primary:hover { background: var(--accent-d); }
-  .btn-ghost { background: transparent; color: var(--text); border-color: var(--border-2); }
-  .btn-ghost:hover { border-color: var(--faint); }
-  .btn-sm { padding: .5rem 1rem; font-size: .85rem; }
-
-  /* ── HERO ── */
-  .hero { position: relative; padding: 5.5rem 0 5rem; }
-  .hero::before {
-    content: ""; position: absolute; inset: 0; z-index: -1;
-    background: radial-gradient(ellipse 70% 55% at 78% 18%, rgba(29,185,84,.13), transparent 60%);
-  }
-  .hero-grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: 3rem; align-items: center; }
-  .badge {
-    display: inline-flex; align-items: center; gap: .5rem;
-    font-family: var(--mono); font-size: .7rem; letter-spacing: .14em;
-    color: var(--accent); background: var(--accent-bg); border: 1px solid var(--accent-bd);
-    padding: .34rem .8rem; border-radius: 999px; margin-bottom: 1.6rem;
-  }
-  .badge .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 0 rgba(29,185,84,.5); animation: pulse 2.4s ease-out infinite; }
-  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(29,185,84,.45); } 70% { box-shadow: 0 0 0 7px rgba(29,185,84,0); } 100% { box-shadow: 0 0 0 0 rgba(29,185,84,0); } }
-  .hero-title { font-size: clamp(2.3rem, 5.4vw, 3.9rem); font-weight: 800; line-height: 1.06; letter-spacing: -.025em; }
-  .hero-title .accent { color: var(--accent); display: block; }
-  .hero-sub { color: var(--muted); font-size: clamp(1rem, 1.7vw, 1.15rem); max-width: 30rem; margin: 1.4rem 0 2.2rem; }
-  .hero-cta { display: flex; gap: .8rem; flex-wrap: wrap; }
-
-  .hero-art { position: relative; display: flex; justify-content: center; }
-  .hero-art img {
-    width: clamp(160px, 22vw, 240px);
-    height: auto;
-    border-radius: 44px;
-    clip-path: inset(1.5% round 18%);
-  }
-  .hero-art .glow { position: absolute; inset: -12% ; background: radial-gradient(circle at 50% 45%, rgba(29,185,84,.22), transparent 62%); filter: blur(8px); z-index: -1; }
-
-  /* ── SECTION SCAFFOLD ── */
-  section { padding: 5.5rem 0; }
-  .band { background: var(--bg-2); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-  .eyebrow { font-family: var(--mono); font-size: .72rem; letter-spacing: .16em; color: var(--accent); text-transform: uppercase; margin-bottom: 1rem; }
-  .h2 { font-size: clamp(1.7rem, 3.2vw, 2.4rem); font-weight: 750; letter-spacing: -.02em; line-height: 1.15; }
-  .lead { color: var(--muted); font-size: 1.05rem; max-width: 38rem; margin-top: .9rem; }
-
-  /* reveal */
-  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s cubic-bezier(.16,1,.3,1), transform .7s cubic-bezier(.16,1,.3,1); }
-  .reveal.in { opacity: 1; transform: none; }
-
-  /* ── HOW (pillars) ── */
-  .pillars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem; margin-top: 2.6rem; counter-reset: p; }
-  .pillar { position: relative; padding: 1.6rem 1.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
-  .pillar .step { font-family: var(--mono); font-size: .72rem; color: var(--faint); letter-spacing: .1em; }
-  .pillar h3 { font-size: 1.18rem; font-weight: 700; margin: .55rem 0 .5rem; }
-  .pillar h3 .k { color: var(--accent); }
-  .pillar p { color: var(--muted); font-size: .92rem; }
-  .pillar .arrow { position: absolute; right: -1.05rem; top: 50%; transform: translateY(-50%); color: var(--border-2); z-index: 2; }
-  .pillar:last-child .arrow { display: none; }
-
-  /* ── VERIFY (hot spot) ── */
-  /* screenshots */
-  .shots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.1rem; margin-top: 2.6rem; }
-  .shot { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .8rem; }
-  .shot img { display: block; width: 100%; height: auto; border-radius: 9px; border: 1px solid var(--border); background: #000; }
-  .shot .cap { display: block; margin-top: auto; padding-top: .7rem; font-size: .78rem; line-height: 1.45; color: var(--muted); }
-  .shot .cap b { color: var(--text); font-weight: 650; display: block; margin-bottom: .12rem; font-size: .82rem; }
-  .verify-grid { display: grid; grid-template-columns: 1.35fr .65fr; gap: 2rem; margin-top: 2.8rem; align-items: stretch; }
-  .spec-card { background: #0a0c0f; border: 1px solid var(--border); border-radius: var(--radius); padding: 1.2rem; overflow: hidden; }
-  .spec-row { position: relative; }
-  .spec-row + .spec-row { margin-top: .9rem; }
-  .spec-label { display: flex; align-items: center; justify-content: space-between; margin-bottom: .45rem; }
-  .spec-label .name { font-size: .86rem; font-weight: 650; }
-  .verdict { font-family: var(--mono); font-size: .68rem; letter-spacing: .06em; padding: .2rem .55rem; border-radius: 999px; }
-  .verdict.ok { color: var(--accent); background: var(--accent-bg); border: 1px solid var(--accent-bd); }
-  .verdict.no { color: var(--faint); background: rgba(255,255,255,.03); border: 1px solid var(--border-2); }
-  .spec-canvas-box { position: relative; }
-  img.spec { display: block; width: 100%; height: auto; aspect-ratio: 4 / 1; object-fit: cover; border-radius: 8px; }
-  .cut-line { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--border-2); }
-  .cut-tag { position: absolute; right: 6px; transform: translateY(-50%); font-family: var(--mono); font-size: .64rem; color: var(--faint); background: #0a0c0f; padding: 0 4px; }
-
-  .stats { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.3rem 1.4rem; display: flex; flex-direction: column;  align-self: start;}
-  .stats .ex { font-family: var(--mono); font-size: .68rem; color: var(--faint); letter-spacing: .08em; margin-bottom: 1rem; }
-  .stat { padding: .8rem 0; border-top: 1px solid var(--border); display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
-  .stat:first-of-type { border-top: 0; padding-top: 0; }
-  .stat .sl { color: var(--muted); font-size: .86rem; }
-  .stat .sv { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 1.02rem; font-weight: 600; }
-  .stat .sv.hl { color: var(--accent); }
-
-  /* ── SERVE ── */
-  .serve-grid { display: grid; grid-template-columns: .9fr 1.1fr; gap: 2.4rem; margin-top: 2.6rem; align-items: center; }
-  .server-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.4rem 1.5rem; }
-  .sp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.2rem; }
-  .sp-head .nm { font-weight: 700; font-size: 1rem; }
-  .sp-live { display: inline-flex; align-items: center; gap: .4rem; font-family: var(--mono); font-size: .72rem; color: var(--accent); }
-  .sp-live .d { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
-  .sp-line { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .65rem 0; border-top: 1px solid var(--border); font-size: .88rem; }
-  .sp-line .l { color: var(--muted); }
-  .sp-line .v { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-  .chips { display: flex; gap: .4rem; flex-wrap: wrap; }
-  .chip { font-family: var(--mono); font-size: .72rem; padding: .25rem .6rem; border-radius: 999px; background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-bd); }
-
-  /* ── FEATURES bento ── */
-  .bento { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.1rem; margin-top: 2.6rem; }
-  .cell { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; display: flex; flex-direction: column; }
-  .cell.wide { grid-column: span 2; }
-  .cell.tint { background: linear-gradient(150deg, rgba(29,185,84,.09), var(--surface) 62%); border-color: var(--accent-bd); }
-  .cell h3 { font-size: 1.05rem; font-weight: 700; margin-bottom: .5rem; }
-  .cell p { color: var(--muted); font-size: .9rem; }
-  .wavemini { display: flex; align-items: flex-end; gap: 3px; height: 34px; margin-top: 1.1rem; }
-  .wavemini i { flex: 1; background: var(--accent); border-radius: 2px; opacity: .8; }
-  .hashline { font-family: var(--mono); font-size: .72rem; color: var(--accent); margin-top: 1.1rem; word-break: break-all; opacity: .9; }
-
-  /* ── SOURCES ── */
-  .src-note { margin-top: 2rem; border-left: 2px solid var(--accent-bd); padding: .2rem 0 .2rem 1.1rem; color: var(--faint); font-size: .9rem; max-width: 40rem; }
-
-  /* ── STATUS / roadmap ── */
-  .road { margin-top: 2.6rem; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-  .road-item { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.4rem; border-top: 1px solid var(--border); }
-  .road-item:first-child { border-top: 0; }
-  .road-item .ic { width: 22px; height: 22px; flex-shrink: 0; }
-  .road-item .t { flex: 1; font-size: .96rem; font-weight: 550; }
-  .road-item .s { font-family: var(--mono); font-size: .72rem; letter-spacing: .04em; padding: .22rem .6rem; border-radius: 999px; }
-  .s-work { color: var(--accent); background: var(--accent-bg); border: 1px solid var(--accent-bd); }
-  .s-prog { color: var(--text); background: rgba(255,255,255,.04); border: 1px solid var(--border-2); }
-  .s-next { color: var(--faint); background: transparent; border: 1px solid var(--border); }
-
-  .notify { margin-top: 2.4rem; background: linear-gradient(150deg, rgba(29,185,84,.1), var(--surface) 70%); border: 1px solid var(--accent-bd); border-radius: var(--radius); padding: 2rem; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; }
-  .notify p { font-size: 1.05rem; font-weight: 550; max-width: 32rem; }
-  .sideload { margin-top: 1.4rem; color: var(--faint); font-size: .86rem; max-width: 42rem; }
-
-  /* ── SUPPORT ── */
-  .support-grid { display: grid; grid-template-columns: 1fr .8fr; gap: 2.6rem; margin-top: 2.4rem; align-items: center; }
-  .momo {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 1.6rem;
-    text-align: center;
-    max-width: 380px;
-    width: 100%;
-    margin: 0 auto;
-  }
-  .momo .nm { font-weight: 700; letter-spacing: .02em; margin-bottom: 1rem; }
-  .momo .qr { width: 200px; height: 200px; border-radius: 12px; margin: 0 auto 1rem; display: block; box-shadow: 0 0 0 3px #a50064; }
-  .momo .cap { color: var(--faint); font-size: .8rem; margin-bottom: 1.1rem; }
-  .btn-momo, .btn-coffee {
-    background: linear-gradient(135deg, #a50064, #d80082);
-    color: #fff;
-    box-shadow: 0 4px 18px rgba(165, 0, 100, 0.35);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s, box-shadow 0.2s;
-  }
-  .btn-momo:hover, .btn-coffee:hover {
-    background: linear-gradient(135deg, #b80070, #ea008e);
-    transform: translateY(-2px);
-    box-shadow: 0 6px 22px rgba(165, 0, 100, 0.55);
-  }
-  .btn-momo:active, .btn-coffee:active {
-    transform: translateY(1px);
-    box-shadow: 0 2px 10px rgba(165, 0, 100, 0.4);
-  }
-  .btn-nav-support {
-    border-color: rgba(224, 0, 135, 0.4) !important;
-    color: #e00087 !important;
-    margin-right: 0.5rem;
-  }
-  .btn-nav-support:hover {
-    background: rgba(224, 0, 135, 0.1) !important;
-    border-color: #e00087 !important;
-    color: #ff33aa !important;
-    box-shadow: 0 0 10px rgba(224, 0, 135, 0.2);
-  }
-  .contact { color: var(--muted); font-size: .95rem; margin-top: 1.6rem; }
-  .contact a { color: var(--accent); }
-
-  /* ── FOOTER ── */
-  footer { border-top: 1px solid var(--border); padding: 3rem 0 2.4rem; }
-  .foot-grid { display: flex; justify-content: space-between; gap: 2rem; flex-wrap: wrap; }
-  .foot-brand .t { font-weight: 700; margin-bottom: .5rem; }
-  .foot-brand p { color: var(--faint); font-size: .86rem; max-width: 24rem; }
-  .foot-links { display: flex; gap: 1.6rem; flex-wrap: wrap; align-items: flex-start; }
-  .foot-links a { color: var(--muted); font-size: .9rem; transition: color .2s; }
-  .foot-links a:hover { color: var(--accent); }
-  .disclaimer { margin-top: 2.2rem; padding-top: 1.6rem; border-top: 1px solid var(--border); color: var(--faint); font-size: .8rem; max-width: 44rem; }
-
-  /* ── RESPONSIVE ── */
-  @media (max-width: 900px) {
-    .hero-grid { grid-template-columns: 1fr; gap: 2.4rem; }
-    .hero { text-align: center; }
-    .hero-sub { margin: 1.4rem auto 2.2rem; }
-    .hero-cta { justify-content: center; }
-    .hero-art { order: -1; justify-content: center; }
-    .verify-grid, .serve-grid, .support-grid { grid-template-columns: 1fr; }
-    .shots { grid-template-columns: repeat(2, 1fr); }
-    .pillars { grid-template-columns: 1fr; }
-    .pillar .arrow { display: none; }
-    .bento { grid-template-columns: 1fr; }
-    .cell.wide { grid-column: span 1; }
-  }
-  @media (max-width: 620px) {
-    .nav-link.hide-sm { display: none; }
-    section, .hero { padding: 3.6rem 0; }
-    .notify { padding: 1.5rem; text-align: center; justify-content: center; }
-  }
-  @media (max-width: 480px) {
-    .brand span { display: none; }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    html { scroll-behavior: auto; }
-    .reveal { opacity: 1; transform: none; transition: none; }
-    .badge .pulse, .sp-live .d { animation: none; }
-    * { animation-duration: .001ms !important; }
-  }
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 </style>
-<noscript><style>.reveal{opacity:1!important;transform:none!important}</style></noscript>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
-<!-- NAV -->
-<nav>
-  <div class="wrap nav-in">
-    <a class="brand" href="#top" aria-label="Flaive">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect x="2"  y="9"  width="2.6" height="6"  rx="1.3" fill="#1DB954"/>
-        <rect x="6.4" y="6" width="2.6" height="12" rx="1.3" fill="#1DB954"/>
-        <rect x="10.8" y="3.5" width="2.6" height="11" rx="1.3" fill="#1DB954"/>
-        <path d="M17.5 4 v8.5 M14.6 10 l2.9 3 l2.9 -3" stroke="#1DB954" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <span>Flaive</span>
-    </a>
-    <div class="nav-right">
-      <a class="nav-link hide-sm" href="#how" data-vi="Cách hoạt động" data-en="How it works">Cách hoạt động</a>
-      <a class="btn btn-ghost btn-sm btn-nav-support hide-sm" href="#support">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="margin-right: 4px; vertical-align: -2px;"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-        <span data-vi="Ủng hộ" data-en="Support">Ủng hộ</span>
-      </a>
-      <div class="lang" role="group" aria-label="Language">
-        <button data-lang="vi" class="on">VI</button>
-        <button data-lang="en">EN</button>
-      </div>
-      <a class="btn btn-primary btn-sm" href="https://discord.gg/T9CEEa8YP2" target="_blank" rel="noopener" data-vi="Vào Discord" data-en="Join Discord">Vào Discord</a>
-    </div>
+<a class="skip" href="#main" data-en="Skip to content">Tới nội dung</a>
+<nav aria-label="Flaive">
+  <a class="brand" href="#main"><img src="assets/mark.svg" width="34" height="34" alt="">Flaive</a>
+  <div class="links">
+    <a href="#features" data-en="Features">Tính năng</a>
+    <a href="https://discord.gg/T9CEEa8YP2" target="_blank" rel="noopener">Discord</a>
+    <a href="https://github.com/HDShinobi/flaive" target="_blank" rel="noopener">GitHub</a>
+    <button type="button" id="lang" lang="en" aria-label="EN, switch to English">EN</button>
   </div>
 </nav>
 
-<a id="top"></a>
+<main id="main">
+<section class="hero">
+  <div class="copy">
+    <h1 data-en="Real lossless. See it yourself.">Lossless thật. Nhìn là biết.</h1>
+    <p class="sub" data-en="Flaive downloads lossless music and shows the spectrum of any track, so you can tell a real one from a re-encode.">Flaive tải nhạc lossless và soi được phổ của từng bài, để bạn tự nhìn ra bản thật và bản nén lại.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/HDShinobi/flaive/releases/download/v1.0.0/flaive-v1.0.0.apk" data-en="Get it for Android">Tải cho Android</a>
+      <a class="txt" href="#features" data-en="See the features">Xem tính năng</a>
+    </div>
+  </div>
+  <div class="fan" aria-hidden="true">
+    <div class="cv" data-far style="--s:-1;--a:3"><img src="assets/cover-4.webp" loading="lazy" fetchpriority="low" width="480" height="480" alt=""></div>
+    <div class="cv" data-far style="--s:-1;--a:2"><img src="assets/cover-1.webp" loading="lazy" fetchpriority="low" width="480" height="480" alt=""></div>
+    <div class="cv" style="--s:-1;--a:1"><img src="assets/cover-8.webp" fetchpriority="low" width="480" height="480" alt=""></div>
+    <div class="cv" style="--s:1;--a:1"><img src="assets/cover-3.webp" fetchpriority="low" width="480" height="480" alt=""></div>
+    <div class="cv" data-far style="--s:1;--a:2"><img src="assets/cover-2.webp" loading="lazy" fetchpriority="low" width="480" height="480" alt=""></div>
+    <div class="cv" data-far style="--s:1;--a:3"><img src="assets/cover-6.webp" loading="lazy" fetchpriority="low" width="480" height="480" alt=""></div>
+  </div>
+  <div class="phone"><img src="assets/vi/library.webp" width="760" height="1644" fetchpriority="high" alt="Thư viện nhạc trong Flaive, xếp theo ảnh bìa album" data-alt-en="The Flaive music library, laid out as album covers"></div>
+</section>
 
-<!-- HERO -->
-<header class="hero">
-  <div class="wrap hero-grid">
+<section class="spec" id="verify">
+  <canvas id="c" aria-hidden="true"></canvas>
+  <div class="t">
+    <h2><span data-en="Both say FLAC.">Cùng ghi là FLAC.</span><span data-en="The spectrum disagrees.">Soi phổ là thấy khác.</span></h2>
+    <p class="lead" id="say" aria-live="polite">Bản gốc: tín hiệu lên tới 23,4 kHz.</p>
+  </div>
+  <span class="cut" id="cut" aria-hidden="true">20,4 kHz</span>
+  <div class="sw" role="group" aria-label="Chọn tệp để so" data-label-en="Choose the file to compare">
+    <button type="button" aria-pressed="true" data-en="Original FLAC">FLAC gốc</button>
+    <button type="button" aria-pressed="false" data-en="Made from MP3 320">Dựng từ MP3 320</button>
+  </div>
+</section>
+
+<section class="tiles">
+  <h2 data-en="From search to speakers.">Từ lúc tìm đến lúc nghe.</h2>
+  <div class="tl t1">
+    <h3 data-en="Pick the quality, tap download">Chọn chất lượng, bấm tải</h3>
+    <p data-en="Each source lists only the qualities it really offers, from MP3 to 24-bit Hi-Res.">Mỗi nguồn chỉ hiện đúng các mức nó có, từ MP3 tới Hi-Res 24-bit.</p>
+    <div class="phone"><img src="assets/vi/queue.webp" width="760" height="1644" loading="lazy" alt="Hàng đợi tải trong Flaive" data-alt-en="The Flaive download queue"></div>
+  </div>
+  <div class="tl t2">
+    <h3 data-en="Paste a link, get the music">Dán link là tải</h3>
+    <p data-en="Google Drive, transfer.it and Downcode codes, even songs inside a .zip. Listen before you download.">Google Drive, transfer.it và mã Downcode, kể cả bài nằm trong tệp .zip. Nghe thử trước khi tải.</p>
+  </div>
+  <div class="tl t3" id="serve">
+    <h3 data-en="Every player at home">Mọi máy nghe trong nhà</h3>
+    <p data-en="Flaive shares your library over Wi-Fi with DLNA. Open it in PureBit, UAPP, Poweramp or on a TV and play the original files.">Flaive chia sẻ thư viện qua Wi-Fi bằng DLNA. Mở PureBit, UAPP, Poweramp hay TV là thấy, nghe đúng tệp gốc.</p>
+    <div class="phone"><img src="assets/vi/server.webp" width="760" height="1644" loading="lazy" alt="Màn máy chủ DLNA trong Flaive" data-alt-en="The DLNA server screen in Flaive"></div>
+  </div>
+  <div class="tl t4">
+    <div><h3 data-en="No account">Không tài khoản</h3><p data-en="No sign-up, no ads, no tracking of what you listen to.">Không đăng ký, không quảng cáo, không theo dõi bạn nghe gì.</p></div>
+    <div><h3 data-en="Sources you choose">Nguồn do bạn chọn</h3><p data-en="None are bundled. Each one you add can reach only the domains it declares.">Ứng dụng không kèm sẵn nguồn. Mỗi nguồn bạn thêm chỉ vào được tên miền đã khai báo.</p></div>
+    <div><h3 data-en="Runs on music players">Chạy cả trên máy nghe nhạc</h3><p data-en="Works on 64-bit Android players from FiiO, HiBy or Shanling, not just phones.">Dùng được trên máy FiiO, HiBy, Shanling chạy Android 64-bit, không riêng điện thoại.</p></div>
+    <div><h3 data-en="Updates inside the app">Cập nhật ngay trong app</h3><p data-en="Flaive tells you when a new version is out and downloads it from GitHub.">Có bản mới là Flaive báo và tải thẳng từ GitHub.</p></div>
+  </div>
+</section>
+
+<section class="all" id="features">
+  <h2 data-en="Everything Flaive does.">Flaive làm được những gì.</h2>
+  <div class="duo">
+    <div class="phone stick" aria-hidden="true">
+      <img class="on" src="assets/vi/search.webp" width="760" height="1644" loading="lazy" alt="">
+      <img src="assets/vi/verified.webp" width="760" height="1644" loading="lazy" alt="">
+      <img src="assets/vi/lyrics.webp" width="760" height="1644" loading="lazy" alt="">
+      <img src="assets/vi/library.webp" width="760" height="1644" loading="lazy" alt="">
+    </div>
     <div>
-      <span class="badge"><span class="pulse"></span><span data-vi="BẢN BETA 0.16.0 ĐÃ PHÁT HÀNH" data-en="BETA 0.16.0 AVAILABLE">BẢN BETA 0.16.0 ĐÃ PHÁT HÀNH</span></span>
-      <h1 class="hero-title">
-        <span data-vi="Sở hữu nhạc lossless đích thực," data-en="Own genuine lossless audio,">Sở hữu nhạc lossless đích thực,</span>
-        <span class="accent" data-vi="chất lượng có thể kiểm chứng." data-en="and check it yourself.">chất lượng có thể kiểm chứng.</span>
-      </h1>
-      <p class="hero-sub" data-vi="Tải nhạc lossless chất lượng cao, phân tích phổ tần để xác thực nguồn nhạc gốc, và phát nguyên bản (bit-perfect) tới mọi thiết bị phát trong mạng nội bộ." data-en="Download high-fidelity audio, verify its true quality via spectrum analysis, and stream bit-perfect to any player on your local network.">Tải nhạc lossless chất lượng cao, phân tích phổ tần để xác thực nguồn nhạc gốc, và phát nguyên bản (bit-perfect) tới mọi thiết bị phát trong mạng nội bộ.</p>
-      <div class="hero-cta">
-        <a class="btn btn-primary" href="https://github.com/HDShinobi/flaive/releases/download/v0.16.0/flaive-v0.16.0.apk" data-vi="Tải APK (v0.16.0)" data-en="Download APK (v0.16.0)">Tải APK (v0.16.0)</a>
-        <a class="btn btn-ghost" href="https://discord.gg/T9CEEa8YP2" target="_blank" rel="noopener" data-vi="Vào Discord" data-en="Join Discord">Vào Discord</a>
-        <a class="btn btn-coffee" href="#support">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 5px; vertical-align: -3px;">
-            <path d="M17 8h1a4 4 0 1 1 0 8h-1"/>
-            <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
-            <line x1="6" y1="2" x2="6" y2="4"/>
-            <line x1="10" y1="2" x2="10" y2="4"/>
-            <line x1="14" y1="2" x2="14" y2="4"/>
-          </svg>
-          <span data-vi="Mời tôi cafe" data-en="Buy me a coffee">Mời tôi cafe</span>
-        </a>
-        <a class="btn btn-ghost" href="#how" data-vi="Xem cách hoạt động" data-en="See how it works">Xem cách hoạt động</a>
+      <div class="grp">
+        <img class="mid" src="assets/vi/search.webp" width="760" height="1644" loading="lazy" alt="Màn Tìm trong Flaive" data-alt-en="The Flaive search screen">
+        <h3 data-en="Find and download">Tìm và tải</h3>
+        <dl>
+          <div><dt data-en="One search, every source">Tìm một lần, đủ mọi nguồn</dt><dd data-en="Songs, albums and artists from all the sources you installed, in one place.">Bài hát, album và nghệ sĩ từ các nguồn đã cài nằm chung một chỗ.</dd></div>
+          <div><dt data-en="Whole albums and playlists">Cả album, cả playlist</dt><dd data-en="Up to 3 songs at once, in the background. Songs you already have are skipped.">Tải tới 3 bài cùng lúc, chạy nền. Bài đã có thì bỏ qua.</dd></div>
+          <div><dt data-en="Share a link to Flaive">Chia sẻ link sang Flaive</dt><dd data-en="Tap Share in your music app and pick Flaive to open that song or album.">Bấm Chia sẻ trong app nhạc đang dùng, chọn Flaive để mở bài hoặc album đó.</dd></div>
+          <div><dt data-en="Falls back on its own">Lỗi thì tự đổi nguồn</dt><dd data-en="If one source fails, the next one is tried. Pause any time, or download on Wi-Fi only.">Nguồn này không tải được thì thử nguồn kế tiếp. Tạm dừng lúc nào cũng được, hoặc chỉ tải bằng Wi-Fi.</dd></div>
+        </dl>
       </div>
-    </div>
-    <div class="hero-art">
-      <div class="glow" aria-hidden="true"></div>
-      <img src="app-icon.png" alt="Flaive app icon" width="240" height="240" fetchpriority="high"/>
-    </div>
-  </div>
-</header>
-
-<!-- HOW -->
-<section id="how">
-  <div class="wrap">
-    <h2 class="h2 reveal" data-vi="Ba việc, một ứng dụng." data-en="Three jobs, one app.">Ba việc, một ứng dụng.</h2>
-    <p class="lead reveal" data-vi="Đây không phải trình phát nhạc. Đây là nguồn xây thư viện và tiếp nhạc cho player của bạn." data-en="It is not a player. It is the source that builds your library and feeds your players.">Đây không phải trình phát nhạc. Đây là nguồn xây thư viện và tiếp nhạc cho player của bạn.</p>
-    <div class="pillars">
-      <div class="pillar reveal">
-        <span class="step mono">01</span>
-        <h3><span class="k" data-vi="Tải" data-en="Download">Tải</span></h3>
-        <p data-vi="Tự động tải nhạc lossless thông qua các tiện ích mở rộng (extension) chạy trong môi trường bảo mật (sandbox) do bạn quyết định. Ứng dụng không đi kèm nguồn nhạc sẵn có." data-en="Download lossless audio securely via sandboxed extensions of your choice. The application does not ship with any built-in music sources.">Tự động tải nhạc lossless thông qua các tiện ích mở rộng (extension) chạy trong môi trường bảo mật (sandbox) do bạn quyết định. Ứng dụng không đi kèm nguồn nhạc sẵn có.</p>
-        <span class="arrow" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M5 12h13m0 0l-5-5m5 5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
+      <div class="grp">
+        <img class="low" src="assets/vi/verified.webp" width="760" height="1644" loading="lazy" alt="Kết quả phân tích phổ của một bài trong Flaive" data-alt-en="Spectrum analysis of one song in Flaive">
+        <h3 data-en="Check the quality">Soi chất lượng</h3>
+        <dl>
+          <div><dt data-en="The spectrum of any song">Phổ của từng bài</dt><dd data-en="See the cutoff, bit depth and dynamic range. The verdict is a guide, not proof.">Xem ngưỡng cắt, độ sâu bit và dải động. Nhận định của app chỉ để tham khảo.</dd></div>
+          <div><dt data-en="Save the picture">Lưu ảnh phổ</dt><dd data-en="Export the spectrogram as a PNG to compare or share.">Xuất biểu đồ ra PNG để so sánh hoặc gửi cho người khác.</dd></div>
+          <div><dt data-en="Catches fake Hi-Res">Bắt Hi-Res giả</dt><dd data-en="A 24-bit file that is really 16-bit can be swapped for the CD version. Turn it on in Settings.">Tệp ghi 24-bit nhưng thực chất 16-bit sẽ được thay bằng bản CD. Bật trong Cài đặt.</dd></div>
+          <div><dt data-en="Converts after download">Tự đổi định dạng</dt><dd data-en="Get ALAC, AAC, Opus or MP3, or cap FLAC at the resolution your player supports.">Tải xong ra luôn ALAC, AAC, Opus, MP3, hoặc FLAC ở mức máy bạn phát được.</dd></div>
+        </dl>
       </div>
-      <div class="pillar reveal">
-        <span class="step mono">02</span>
-        <h3><span class="k" data-vi="Xác minh" data-en="Verify">Xác minh</span></h3>
-        <p data-vi="Tự động phân tích phổ tần (spectrogram) cho mỗi tệp tải về. Bạn sẽ biết ngay đó là lossless thực thụ hay nhạc nén (transcode) được phóng đại dung lượng." data-en="Every download undergoes automated spectrum analysis. Instantly detect whether it is genuine lossless or a transcode fake (upscaled MP3).">Tự động phân tích phổ tần (spectrogram) cho mỗi tệp tải về. Bạn sẽ biết ngay đó là lossless thực thụ hay nhạc nén (transcode) được phóng đại dung lượng.</p>
-        <span class="arrow" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M5 12h13m0 0l-5-5m5 5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
+      <div class="grp">
+        <img src="assets/vi/lyrics.webp" width="760" height="1644" loading="lazy" alt="Màn lời bài hát trong Flaive" data-alt-en="The lyrics screen in Flaive">
+        <h3 data-en="Tags, covers and lyrics">Tag, bìa và lời</h3>
+        <dl>
+          <div><dt data-en="Covers in the file">Bìa nằm sẵn trong tệp</dt><dd data-en="You can also save one folder.jpg for each album.">Cần thì lưu thêm folder.jpg cho mỗi album.</dd></div>
+          <div><dt data-en="Synced lyrics">Lời chạy theo nhạc</dt><dd data-en="Embedded, saved as .lrc, or both. You set the order of lyrics sources.">Nhúng vào tệp, lưu riêng .lrc, hoặc cả hai. Bạn tự xếp thứ tự nguồn lời.</dd></div>
+          <div><dt data-en="Only the tags you want">Chỉ ghi tag bạn cần</dt><dd data-en="Turn a tag off and new downloads leave it out.">Tắt tag nào thì bài tải mới không có tag đó.</dd></div>
+          <div><dt>ReplayGain</dt><dd data-en="Scan a song's loudness so your player keeps the volume even.">Quét độ to của bài để trình phát giữ âm lượng đều.</dd></div>
+        </dl>
       </div>
-      <div class="pillar reveal">
-        <span class="step mono">03</span>
-        <h3><span class="k" data-vi="Phục vụ" data-en="Serve">Phục vụ</span></h3>
-        <p data-vi="Chia sẻ thư viện nhạc đã kiểm định lên mạng nội bộ qua giao thức DLNA, sẵn sàng kết nối với các trình phát chuyên dụng như PureBit, UAPP hay Poweramp." data-en="Stream your verified library over your local network with DLNA, ready for audiophile players like PureBit, UAPP, or Poweramp.">Chia sẻ thư viện nhạc đã kiểm định lên mạng nội bộ qua giao thức DLNA, sẵn sàng kết nối với các trình phát chuyên dụng như PureBit, UAPP hay Poweramp.</p>
+      <div class="grp">
+        <img src="assets/vi/library.webp" width="760" height="1644" loading="lazy" alt="Thư viện trong Flaive" data-alt-en="The Flaive library">
+        <h3 data-en="A tidy library">Thư viện ngăn nắp</h3>
+        <dl>
+          <div><dt data-en="Folders your way">Thư mục theo ý bạn</dt><dd data-en="Sorted by artist and album, ready for Plex, Jellyfin and Symfonium. Or write your own folder and file name pattern.">Xếp theo nghệ sĩ và album, hợp với Plex, Jellyfin, Symfonium. Hoặc tự đặt mẫu thư mục và tên tệp.</dd></div>
+          <div><dt data-en="Reorganize old downloads">Xếp lại bài đã tải</dt><dd data-en="Move them to the new pattern, with a preview before anything changes.">Chuyển sang mẫu mới, xem trước rồi mới di chuyển.</dd></div>
+          <div><dt data-en="Fix many songs at once">Sửa nhiều bài một lượt</dt><dd data-en="Select songs or a whole album to refresh details, covers and lyrics.">Chọn nhiều bài hoặc cả album để làm mới thông tin, bìa và lời.</dd></div>
+          <div><dt data-en="History and M3U8">Lịch sử và M3U8</dt><dd data-en="Look up what you downloaded, find files you moved, and export playlists.">Tra bài đã tải, tìm lại tệp đã chuyển chỗ, xuất playlist ra M3U8.</dd></div>
+        </dl>
       </div>
     </div>
   </div>
 </section>
 
-<!-- SCREENSHOTS -->
-<section id="shots">
-  <div class="wrap">
-    <h2 class="h2 reveal" data-vi="Ứng dụng trông như thế nào." data-en="What the app looks like.">Ứng dụng trông như thế nào.</h2>
-    <p class="lead reveal" data-vi="Ảnh chụp thật từ bản đang phát hành, không phải hình dựng." data-en="Real screenshots from the current release, not mockups.">Ảnh chụp thật từ bản đang phát hành, không phải hình dựng.</p>
+<section class="get" id="download">
+  <h2 data-en="Hear the real one.">Nghe bản thật.</h2>
+  <a class="btn" href="https://github.com/HDShinobi/flaive/releases/download/v1.0.0/flaive-v1.0.0.apk" data-en="Get it for Android">Tải cho Android</a>
+  <p class="req" data-en="Version 1.0.0, for 64-bit (arm64) devices on Android 8.0 or later. Free.">Phiên bản 1.0.0, cho máy 64-bit (arm64) chạy Android 8.0 trở lên. Miễn phí.</p>
+  <p class="sha">sha256: 311144a604ea20c9320f2308b42958c44d9497fff3708ef5bfe80af0f0b8786b</p>
+</section>
+<ol class="steps">
+  <li><h3 data-en="Install the APK">Cài tệp APK</h3><p data-en="Open the downloaded file and allow installs from your browser when Android asks.">Mở tệp vừa tải, cho phép cài từ trình duyệt khi Android hỏi.</p></li>
+  <li><h3 data-en="Choose a folder">Chọn nơi lưu nhạc</h3><p data-en="Flaive asks for storage access once, on first launch.">Flaive xin quyền bộ nhớ một lần, ngay lần mở đầu tiên.</p></li>
+  <li><h3 data-en="Add a source">Thêm nguồn</h3><p data-en="The app starts empty. Open Settings › Sources & Extensions to add the sources you want.">App ban đầu là khung trống. Vào Cài đặt › Nguồn & Extension để thêm nguồn bạn muốn dùng.</p></li>
+</ol>
+</main>
 
-    <div class="shots">
-      <div class="shot reveal">
-        <img src="shot-search.jpg" width="342" height="760" loading="lazy" decoding="async" alt="Search results with cover art"/>
-        <span class="cap"><b data-vi="Tìm kiếm" data-en="Search">Tìm kiếm</b><span data-vi="Gộp kết quả từ mọi nguồn đã cài." data-en="Results merged across every installed source.">Gộp kết quả từ mọi nguồn đã cài.</span></span>
-      </div>
-      <div class="shot reveal">
-        <img src="shot-source.jpg" width="342" height="760" loading="lazy" decoding="async" alt="Source and quality picker before download"/>
-        <span class="cap"><b data-vi="Chọn nguồn &amp; chất lượng" data-en="Source &amp; quality">Chọn nguồn &amp; chất lượng</b><span data-vi="Mỗi nguồn hiện đúng các mức nó hỗ trợ." data-en="Each source shows the tiers it really supports.">Mỗi nguồn hiện đúng các mức nó hỗ trợ.</span></span>
-      </div>
-      <div class="shot reveal">
-        <img src="shot-sources.jpg" width="342" height="760" loading="lazy" decoding="async" alt="Extension repository listing available sources"/>
-        <span class="cap"><b data-vi="Kho nguồn" data-en="Source library">Kho nguồn</b><span data-vi="Cài thêm nguồn tải ngay trong ứng dụng." data-en="Install more download sources in-app.">Cài thêm nguồn tải ngay trong ứng dụng.</span></span>
-      </div>
-      <div class="shot reveal">
-        <img src="shot-settings.jpg" width="342" height="760" loading="lazy" decoding="async" alt="Settings screen including folder layout"/>
-        <span class="cap"><b data-vi="Tuỳ chỉnh" data-en="Settings">Tuỳ chỉnh</b><span data-vi="Cách xếp thư mục, thẻ metadata, ảnh bìa, lời bài hát." data-en="Folder layout, tags, cover art, lyrics.">Cách xếp thư mục, thẻ metadata, ảnh bìa, lời bài hát.</span></span>
-      </div>
+<footer id="support">
+  <div class="fg">
+    <div class="sup">
+      <img src="qr-momo.png" width="116" height="116" loading="lazy" alt="Mã QR MoMo" data-alt-en="MoMo QR code">
+      <div><h3 data-en="Free. Support is optional.">Miễn phí. Ủng hộ tuỳ tâm.</h3>
+      <p data-en="No paid plan, no locked features. If Flaive is useful to you, you can buy the author a coffee.">Không gói trả tiền, không khoá tính năng. Thấy hữu ích thì mời tác giả một ly cà phê.</p></div>
+    </div>
+    <div class="fl">
+      <a href="https://me.momo.vn/V8IXukU4tRIoI2TlIJCq" target="_blank" rel="noopener" data-en="Coffee via MoMo">Mời cà phê qua MoMo</a>
+      <a href="https://discord.gg/T9CEEa8YP2" target="_blank" rel="noopener">Discord</a>
+      <a href="https://t.me/hoangdinh88" target="_blank" rel="noopener">Telegram</a>
+      <a href="https://github.com/HDShinobi/flaive" target="_blank" rel="noopener">GitHub</a>
     </div>
   </div>
-</section>
-
-<!-- VERIFY (hot spot) -->
-<section id="verify" class="band">
-  <div class="wrap">
-    <h2 class="h2 reveal" data-vi="Nhìn thấu chất lượng âm thanh thật." data-en="See which one is real.">Nhìn thấu chất lượng âm thanh thật.</h2>
-    <p class="lead reveal" data-vi="Nhạc lossless chuẩn giữ lại trọn vẹn dải tần lên tới trần Nyquist. Ngược lại, tệp giả lập FLAC dựng từ MP3 luôn để lại vết cắt tần số đột ngột. Ngay cả bản 320kbps cũng bị chặn quanh 20 kHz. Hai biểu đồ dưới đây dựng từ chính một bản tải về của ứng dụng, bản gốc và bản đã nén lại qua MP3 320kbps." data-en="True lossless audio carries energy all the way to the Nyquist ceiling. A FLAC rebuilt from an MP3 always leaves a hard frequency cutoff. Even at 320kbps it stops around 20 kHz. Both spectrograms below come from one real download made by the app, the original and the same audio re-encoded through 320kbps MP3.">Nhạc lossless chuẩn giữ lại trọn vẹn dải tần lên tới trần Nyquist. Ngược lại, tệp giả lập FLAC dựng từ MP3 luôn để lại vết cắt tần số đột ngột. Ngay cả bản 320kbps cũng bị chặn quanh 20 kHz. Hai biểu đồ dưới đây dựng từ chính một bản tải về của ứng dụng, bản gốc và bản đã nén lại qua MP3 320kbps.</p>
-
-    <div class="verify-grid">
-      <div class="spec-card reveal">
-        <div class="spec-row">
-          <div class="spec-label">
-            <span class="name" data-vi="Lossless thực thụ" data-en="Real lossless">Lossless thực thụ</span>
-            <span class="verdict ok" data-vi="ĐÃ XÁC MINH" data-en="VERIFIED">ĐÃ XÁC MINH</span>
-          </div>
-          <div class="spec-canvas-box">
-            <img class="spec" src="spec-lossless.jpg" width="900" height="225" loading="lazy" decoding="async" alt="Spectrogram of a real 24-bit/48 kHz FLAC: energy reaches the top of the spectrum"/>
-            <span class="cut-tag mono" style="top:4%">23.4 kHz</span>
-          </div>
-        </div>
-        <div class="spec-row">
-          <div class="spec-label">
-            <span class="name" data-vi="FLAC giả lập (từ nguồn MP3 320k)" data-en="Transcoded FLAC (from 320kbps MP3)">FLAC giả lập (từ nguồn MP3 320k)</span>
-            <span class="verdict no" data-vi="NGHI NÉN LẠI" data-en="LIKELY TRANSCODE">NGHI NÉN LẠI</span>
-          </div>
-          <div class="spec-canvas-box">
-            <img class="spec" src="spec-transcode.jpg" width="900" height="225" loading="lazy" decoding="async" alt="Spectrogram of the same audio re-encoded through 320kbps MP3: a hard cutoff near 20 kHz"/>
-            <div class="cut-line" style="top:15%"></div>
-            <span class="cut-tag mono" style="top:15%">20.4 kHz</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="stats reveal">
-        <span class="ex" data-vi="PHÂN TÍCH VÍ DỤ" data-en="EXAMPLE ANALYSIS">PHÂN TÍCH VÍ DỤ</span>
-        <div class="stat">
-          <span class="sl" data-vi="Trần tần số" data-en="Frequency ceiling">Trần tần số</span>
-          <span class="sv hl mono">23.4 kHz</span>
-        </div>
-        <div class="stat">
-          <span class="sl" data-vi="Độ sâu bit" data-en="Bit depth">Độ sâu bit</span>
-          <span class="sv mono">24-bit</span>
-        </div>
-        <div class="stat">
-          <span class="sl" data-vi="Tần số lấy mẫu" data-en="Sample rate">Tần số lấy mẫu</span>
-          <span class="sv mono">48 kHz</span>
-        </div>
-        <div class="stat">
-          <span class="sl" data-vi="Biên độ đỉnh/RMS" data-en="Crest (peak/RMS)">Biên độ đỉnh/RMS</span>
-          <span class="sv mono">10.0 dB</span>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- SERVE -->
-<section id="serve">
-  <div class="wrap">
-    <div class="serve-grid">
-      <div class="reveal">
-        <h2 class="h2" data-vi="Một thư viện, mọi thiết bị phát trong nhà." data-en="One library, every player in the house.">Một thư viện, mọi thiết bị phát trong nhà.</h2>
-        <p class="lead" data-vi="Ứng dụng tích hợp một máy chủ nhạc (media server) gọn nhẹ chạy ngầm. Các thiết bị phát trong mạng duyệt được bộ sưu tập và stream nhạc nguyên bản (bit-perfect) qua Wi-Fi. Không qua đám mây, không xử lý lại, không nén lại." data-en="The app runs a lightweight background media server. Other devices on your local network can browse and stream your music bit-perfect over Wi-Fi. No cloud, no processing, no re-compression.">Ứng dụng tích hợp một máy chủ nhạc (media server) gọn nhẹ chạy ngầm. Các thiết bị phát trong mạng duyệt được bộ sưu tập và stream nhạc nguyên bản (bit-perfect) qua Wi-Fi. Không qua đám mây, không xử lý lại, không nén lại.</p>
-      </div>
-      <div class="server-panel reveal">
-        <div class="sp-head">
-          <span class="nm" data-vi="Máy chủ thư viện" data-en="Library server">Máy chủ thư viện</span>
-          <span class="sp-live"><span class="d"></span><span data-vi="VÍ DỤ" data-en="EXAMPLE">VÍ DỤ</span></span>
-        </div>
-        <div class="sp-line">
-          <span class="l" data-vi="Địa chỉ" data-en="Address">Địa chỉ</span>
-          <span class="v">192.168.1.24:8200</span>
-        </div>
-        <div class="sp-line">
-          <span class="l" data-vi="Giao thức" data-en="Protocols">Giao thức</span>
-          <span class="chips"><span class="chip">DLNA</span><span class="chip">HTTP</span></span>
-        </div>
-        <div class="sp-line">
-          <span class="l" data-vi="Đang phục vụ" data-en="Serving">Đang phục vụ</span>
-          <span class="v" data-vi="247 bài" data-en="247 tracks">247 bài</span>
-        </div>
-        <div class="sp-line">
-          <span class="l" data-vi="Đã kết nối" data-en="Connected">Đã kết nối</span>
-          <span class="v">PureBit</span>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- FEATURES -->
-<section id="features" class="band">
-  <div class="wrap">
-    <h2 class="h2 reveal" data-vi="Thiết kế chuyên biệt cho trải nghiệm nghe nhạc Hi-Fi." data-en="Built to feed a real hi-fi setup.">Thiết kế chuyên biệt cho trải nghiệm nghe nhạc Hi-Fi.</h2>
-    <div class="bento">
-      <div class="cell wide tint reveal">
-        <h3 data-vi="Metadata hoàn thiện" data-en="Metadata your player can read">Metadata hoàn thiện</h3>
-        <p data-vi="Tích hợp sẵn thẻ tag, ảnh bìa (cover art), lời bài hát và thông tin cân bằng âm lượng (ReplayGain), để trình phát hiện đủ thông tin và phát đều âm lượng." data-en="Full tags, cover art, lyrics, and ReplayGain baked in, so your player shows everything and plays at an even volume.">Tích hợp sẵn thẻ tag, ảnh bìa (cover art), lời bài hát và thông tin cân bằng âm lượng (ReplayGain), để trình phát hiện đủ thông tin và phát đều âm lượng.</p>
-        <div class="wavemini" aria-hidden="true">
-          <i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:48%"></i><i style="height:75%"></i><i style="height:60%"></i><i style="height:100%"></i><i style="height:52%"></i><i style="height:80%"></i><i style="height:44%"></i><i style="height:66%"></i>
-        </div>
-      </div>
-      <div class="cell reveal">
-        <h3 data-vi="Hoàn toàn riêng tư" data-en="Private, with no tracking">Hoàn toàn riêng tư</h3>
-        <p data-vi="Không theo dõi thói quen nghe nhạc, không yêu cầu tạo tài khoản và không có máy chủ trung gian ghi nhận hoạt động của bạn." data-en="Nothing watches what you listen to. There is no account and no server keeping tabs.">Không theo dõi thói quen nghe nhạc, không yêu cầu tạo tài khoản và không có máy chủ trung gian ghi nhận hoạt động của bạn.</p>
-      </div>
-      <div class="cell reveal">
-        <h3 data-vi="Cấu trúc thư mục chuẩn" data-en="A library with a shape">Cấu trúc thư mục chuẩn</h3>
-        <p data-vi="Tệp tự vào đúng thư mục Nghệ sĩ / Album / Tên bài hát, đúng cái mà Plex, Jellyfin và Symfonium đọc được ngay." data-en="Files land in an Artist / Album / Track layout that Plex, Jellyfin, and Symfonium read without a fuss.">Tệp tự vào đúng thư mục Nghệ sĩ / Album / Tên bài hát, đúng cái mà Plex, Jellyfin và Symfonium đọc được ngay.</p>
-      </div>
-      <div class="cell reveal">
-        <h3 data-vi="Chủ động nguồn nhạc" data-en="You pick the sources">Chủ động nguồn nhạc</h3>
-        <p data-vi="Không tích hợp sẵn dịch vụ của bên thứ ba, không yêu cầu dán link thủ công. Bạn tự do cấu hình bộ gom nguồn (aggregator) theo ý muốn." data-en="No baked-in services and no URLs to paste by hand. You point a swappable aggregator wherever you like.">Không tích hợp sẵn dịch vụ của bên thứ ba, không yêu cầu dán link thủ công. Bạn tự do cấu hình bộ gom nguồn (aggregator) theo ý muốn.</p>
-      </div>
-      <div class="cell reveal">
-        <h3 data-vi="Chạy được trên DAP" data-en="Runs on a DAP">Chạy được trên DAP</h3>
-        <p data-vi="Chạy trên máy nghe nhạc Android như FiiO, HiBy, Shanling, không riêng điện thoại." data-en="Runs on Android players from Hiby, FiiO, and Shanling, not just phones.">Chạy trên máy nghe nhạc Android như FiiO, HiBy, Shanling, không riêng điện thoại.</p>
-      </div>
-      <div class="cell wide tint reveal">
-        <h3 data-vi="Cập nhật an toàn" data-en="Updates you can verify">Cập nhật an toàn</h3>
-        <p data-vi="Do cài đặt ngoài Google Play, ứng dụng tự động kiểm tra phiên bản mới và xác thực tính toàn vẹn bằng mã băm SHA-256 trước khi tiến hành nâng cấp." data-en="Since it installs outside the Play Store, the app finds new builds and verifies each one with a SHA-256 hash before you install.">Do cài đặt ngoài Google Play, ứng dụng tự động kiểm tra phiên bản mới và xác thực tính toàn vẹn bằng mã băm SHA-256 trước khi tiến hành nâng cấp.</p>
-        <div class="hashline mono">sha256: eb98a851a4a221270a86c3c2c1aeb625c6ee3a9a1b2d9ea3432c0215bc6f47c8</div>
-      </div>
-  </div>
-</section>
-
-<!-- SOURCES -->
-<section id="sources">
-  <div class="wrap">
-    <h2 class="h2 reveal" data-vi="Nguồn nhạc do bạn quyết." data-en="Your sources, your rules.">Nguồn nhạc do bạn quyết.</h2>
-    <p class="lead reveal" data-vi="Ứng dụng ban đầu là một khung trống. Khi bạn thêm bộ gom nguồn (aggregator), các tiện ích mở rộng sẽ hoạt động trong môi trường cô lập (sandbox), chỉ được phép truy cập các tên miền và tệp tin đã khai báo trước. Không có tiến trình tự ý kích hoạt." data-en="The app starts as an empty shell. When you import a source aggregator, the extensions run inside a secure sandbox restricted only to declared domains. No unauthorized background activity.">Ứng dụng ban đầu là một khung trống. Khi bạn thêm bộ gom nguồn (aggregator), các tiện ích mở rộng sẽ hoạt động trong môi trường cô lập (sandbox), chỉ được phép truy cập các tên miền và tệp tin đã khai báo trước. Không có tiến trình tự ý kích hoạt.</p>
-    <p class="src-note reveal" data-vi="Đây là dự án cá nhân cho mục đích học tập và nghiên cứu. App không host nhạc và không kèm sẵn nguồn nào." data-en="This is a personal project for educational and research use. The app hosts no music and bundles no sources.">Đây là dự án cá nhân cho mục đích học tập và nghiên cứu. App không host nhạc và không kèm sẵn nguồn nào.</p>
-  </div>
-</section>
-
-<!-- STATUS -->
-<section id="status" class="band">
-  <div class="wrap">
-    <h2 class="h2 reveal" data-vi="Trạng thái dự án" data-en="Where things stand">Trạng thái dự án</h2>
-    <p class="lead reveal" data-vi="Phần lõi đang dần hoàn chỉnh. Đây là tiến độ hiện tại." data-en="The core is coming together. Here is roughly where things stand.">Phần lõi đang dần hoàn chỉnh. Đây là tiến độ hiện tại.</p>
-
-    <div class="road reveal">
-      <div class="road-item">
-        <svg class="ic" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#1DB954" stroke-width="2"/><path d="M8 12.5l2.5 2.5L16 9" stroke="#1DB954" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="t" data-vi="Công cụ tải nhạc và khung ứng dụng" data-en="Download engine and app shell">Công cụ tải nhạc và khung ứng dụng</span>
-        <span class="s s-work" data-vi="Đang hoạt động" data-en="Working">Đang hoạt động</span>
-      </div>
-      <div class="road-item">
-        <svg class="ic" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#1DB954" stroke-width="2"/><path d="M8 12.5l2.5 2.5L16 9" stroke="#1DB954" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="t" data-vi="Kiểm định lossless qua phân tích phổ tần" data-en="Lossless verify with spectrum">Kiểm định lossless qua phân tích phổ tần</span>
-        <span class="s s-work" data-vi="Đang hoạt động" data-en="Working">Đang hoạt động</span>
-      </div>
-      <div class="road-item">
-        <svg class="ic" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#6b757d" stroke-width="2"/><path d="M12 7v5l3 2" stroke="#6b757d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="t" data-vi="Máy chủ nhạc nội bộ (DLNA chạy được, WebDAV đang làm)" data-en="LAN library server (DLNA works, WebDAV in progress)">Máy chủ nhạc nội bộ (DLNA chạy được, WebDAV đang làm)</span>
-        <span class="s s-prog" data-vi="Đang phát triển" data-en="In progress">Đang phát triển</span>
-      </div>
-      <div class="road-item">
-        <svg class="ic" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#1DB954" stroke-width="2"/><path d="M8 12.5l2.5 2.5L16 9" stroke="#1DB954" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="t" data-vi="Phát hành bản thử nghiệm công khai (APK)" data-en="Public beta APK">Phát hành bản thử nghiệm công khai (APK)</span>
-        <span class="s s-work" data-vi="Đã phát hành · v0.16.0" data-en="Released · v0.16.0">Đã phát hành · v0.16.0</span>
-      </div>
-    </div>
-
-    <div class="notify reveal">
-      <p data-vi="Bản thử nghiệm công khai v0.16.0 đã sẵn sàng cho Android. Dán link Google Drive, transfer.it hoặc mã Downcode để xem, nghe thử và tải nhạc, kể cả bài nằm trong file .zip hay .rar không nén. Tự chọn những tag được ghi vào file nhạc. Trang Có gì mới hiện ra sau mỗi lần cập nhật. Tải danh sách rất dài ổn định hơn. Engine tải mới loại bản nhạc sai thời lượng và tự thử nguồn tiếp theo. Cần thiết bị Android 64-bit (arm64). Tải tệp APK trực tiếp và cài đặt thủ công." data-en="Public beta v0.16.0 is ready for Android. Paste a Google Drive or transfer.it link, or a Downcode code, to list, play and download its songs, including songs inside .zip and uncompressed .rar files. Choose which tags are written to your music files. A What's New page appears after each update. Very large downloads start reliably. The updated download engine rejects matches with the wrong length and tries the next source. Requires a 64-bit (arm64) Android device. Download the APK and install it manually.">Bản thử nghiệm công khai v0.16.0 đã sẵn sàng cho Android. Dán link Google Drive, transfer.it hoặc mã Downcode để xem, nghe thử và tải nhạc, kể cả bài nằm trong file .zip hay .rar không nén. Tự chọn những tag được ghi vào file nhạc. Trang Có gì mới hiện ra sau mỗi lần cập nhật. Tải danh sách rất dài ổn định hơn. Engine tải mới loại bản nhạc sai thời lượng và tự thử nguồn tiếp theo. Cần thiết bị Android 64-bit (arm64). Tải tệp APK trực tiếp và cài đặt thủ công.</p>
-      <div class="hero-cta">
-        <a class="btn btn-primary" href="https://github.com/HDShinobi/flaive/releases/download/v0.16.0/flaive-v0.16.0.apk" data-vi="Tải APK (v0.16.0)" data-en="Download APK (v0.16.0)">Tải APK (v0.16.0)</a>
-        <a class="btn btn-ghost" href="https://github.com/HDShinobi/flaive/releases/latest" target="_blank" rel="noopener" data-vi="Xem trên GitHub" data-en="View on GitHub">Xem trên GitHub</a>
-      </div>
-    </div>
-    <p class="sideload reveal" data-vi="Ứng dụng được phân phối dưới dạng tệp APK cài đặt trực tiếp. Trang phát hành GitHub luôn kèm mã SHA-256 để bạn xác thực độ an toàn của tệp tin trước khi cài đặt." data-en="The app is distributed as an APK you install yourself. Each GitHub release lists a SHA-256 hash so you can verify the file before installing.">Ứng dụng được phân phối dưới dạng tệp APK cài đặt trực tiếp. Trang phát hành GitHub luôn kèm mã SHA-256 để bạn xác thực độ an toàn của tệp tin trước khi cài đặt.</p>
-  </div>
-</section>
-
-<!-- SUPPORT -->
-<section id="support">
-  <div class="wrap">
-    <div class="support-grid">
-      <div class="reveal">
-        <h2 class="h2" data-vi="Miễn phí hoàn toàn. Ủng hộ tùy tâm." data-en="Free app. Support is optional.">Miễn phí hoàn toàn. Ủng hộ tùy tâm.</h2>
-        <p class="lead" data-vi="Không phân chia gói tính năng, không giới hạn trải nghiệm. Nếu bạn thấy dự án hữu ích và muốn tiếp thêm động lực phát triển, một ly cà phê ủng hộ là niềm vui lớn với tác giả." data-en="There are no tiers and nothing to unlock. If the project is useful to you and you want to help with development, a coffee is plenty.">Không phân chia gói tính năng, không giới hạn trải nghiệm. Nếu bạn thấy dự án hữu ích và muốn tiếp thêm động lực phát triển, một ly cà phê ủng hộ là niềm vui lớn với tác giả.</p>
-        <p class="contact" data-vi="Có thắc mắc? Nhắn mình trên Telegram " data-en="Questions? Reach me on Telegram ">Có thắc mắc? Nhắn mình trên Telegram <a href="https://t.me/hoangdinh88" target="_blank" rel="noopener">@hoangdinh88</a></p>
-      </div>
-      <div class="momo reveal">
-        <div class="nm">ĐINH VĂN HOÀNG</div>
-        <img class="qr" src="qr-momo.png" alt="MoMo QR, ĐINH VĂN HOÀNG" width="200" height="200"/>
-        <div class="cap" data-vi="Quét mã bằng ứng dụng MoMo hoặc camera điện thoại" data-en="Scan with MoMo or your phone camera">Quét mã bằng ứng dụng MoMo hoặc camera điện thoại</div>
-        <a class="btn btn-momo" href="https://me.momo.vn/V8IXukU4tRIoI2TlIJCq" target="_blank" rel="noopener" data-vi="Mở MoMo" data-en="Open MoMo">Mở MoMo</a>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- FOOTER -->
-<footer>
-  <div class="wrap">
-    <div class="foot-grid">
-      <div class="foot-brand">
-        <div class="t">Flaive</div>
-        <p data-vi="Tải và xác thực chất lượng nhạc lossless dành cho những đôi tai khắt khe." data-en="Verified-lossless downloads for people who care how it sounds.">Tải và xác thực chất lượng nhạc lossless dành cho những đôi tai khắt khe.</p>
-      </div>
-      <div class="foot-links">
-        <a href="https://discord.gg/T9CEEa8YP2" target="_blank" rel="noopener">Discord</a>
-        <a href="https://github.com/HDShinobi/flaive" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://t.me/hoangdinh88" target="_blank" rel="noopener">Telegram</a>
-      </div>
-    </div>
-    <p class="disclaimer" data-vi="Đây là dự án cá nhân, phi thương mại phục vụ mục đích nghiên cứu. Ứng dụng không liên kết với bất kỳ dịch vụ âm nhạc nào, không lưu trữ và không cung cấp sẵn nguồn nhạc." data-en="A personal, non-commercial project. Not affiliated with any music service. The app ships without content or sources.">Đây là dự án cá nhân, phi thương mại phục vụ mục đích nghiên cứu. Ứng dụng không liên kết với bất kỳ dịch vụ âm nhạc nào, không lưu trữ và không cung cấp sẵn nguồn nhạc.</p>
-  </div>
+  <p class="dis" data-en="A personal, non-commercial project for study and research. Flaive is not affiliated with any music service, hosts no music and ships with no sources. Songs and covers in the screenshots are made up.">Dự án cá nhân, phi thương mại, phục vụ học tập và nghiên cứu. Ứng dụng không liên kết với dịch vụ âm nhạc nào, không lưu trữ nhạc và không kèm sẵn nguồn. Bài hát và ảnh bìa trong hình là hư cấu.</p>
 </footer>
 
 <script>
 (function () {
   "use strict";
-  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var $ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var still = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  var lang = "vi";
 
-  /* ---------- i18n ---------- */
-  var STR = {
-    vi: { title: "Flaive · Sở hữu nhạc lossless đích thực, chất lượng có thể kiểm chứng" },
-    en: { title: "Flaive · Verifiable, genuine lossless audio for your hi-fi setup" }
+  /* ---------- Spectrum: rows of one real song, original vs. rebuilt from MP3 320 ---------- */
+  var SAY = {
+    vi: ["Bản gốc: tín hiệu lên tới 23,4 kHz.", "Cùng bài đó, nén MP3 320 rồi đóng lại thành FLAC: phần trên 20,4 kHz đã mất."],
+    en: ["The original: signal up to 23.4 kHz.", "The same song, squeezed to MP3 320 and wrapped back into FLAC: everything above 20.4 kHz is gone."]
   };
-  function applyLang(lang) {
-    document.documentElement.lang = lang;
-    document.title = STR[lang].title;
-    var nodes = document.querySelectorAll("[data-" + lang + "]");
-    for (var i = 0; i < nodes.length; i++) {
-      var el = nodes[i], val = el.getAttribute("data-" + lang);
-      if (val == null) continue;
-      if (el.tagName === "META") { el.setAttribute("content", val); continue; }
-      // preserve trailing inline link (contact line) by only swapping the leading text node
-      if (el.firstChild && el.firstChild.nodeType === 3 && el.children.length && el.lastElementChild && el.lastElementChild.tagName === "A") {
-        el.firstChild.nodeValue = val;
-      } else {
-        el.textContent = val;
+  var CUT = { vi: "20,4 kHz", en: "20.4 kHz" };
+  var c = document.getElementById("c"), x = c.getContext("2d"), cut = document.getElementById("cut");
+  var btns = $(".sw button"), sel = 0, touched = false, mix = 0, t = 20;
+  var W, H, A, B, w = 0, h = 0, d, on = false, raf = 0, last = 0;
+  var LOW = [10, 60, 32], MID = [14, 128, 56], HI = [18, 21, 24], DEAD = [140, 150, 150], EDGE = 20.4 / 24;
+  function rgba(a, o) { return "rgba(" + a.join() + "," + o + ")"; }
+  function bytes(s) { return Uint8Array.from(atob(s), function (v) { return v.charCodeAt(0); }); }
+  function size() { d = Math.min(devicePixelRatio || 1, 2); w = c.clientWidth; h = c.clientHeight; c.width = w * d; c.height = h * d; }
+  function amp(D, i, k) { return D[(H - 1 - i) * W + (k % W)] / 255; }
+  function draw() {
+    if (!A || !w) return;
+    x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h);
+    var m = w < 760, R = m ? 40 : 56, top = h * (m ? .55 : .6), bot = h * (m ? .82 : .88);
+    var end = HI.map(function (v, i) { return Math.round(v + (DEAD[i] - v) * mix); }), fade = 1 - .65 * mix;
+    for (var r = 0; r < R; r++) {
+      var z = (r + 1 - t % 1) / R, p = Math.pow(z, 1.9), y = top + (bot - top) * p;
+      var s = (m ? .7 : .74) + (m ? .42 : .3) * p, x0 = w / 2 - w * s / 2, a = h * (.06 + .3 * p) * (m ? .72 : 1), k = r + Math.floor(t);
+      var line = new Path2D(), px = 0, py = 0;
+      for (var i = 0; i < H; i++) {
+        var v = amp(A, i, k); v += (amp(B, i, k) - v) * mix; v = Math.pow(v, .62) * (1 - .25 * Math.max(0, 1 - i / 14));
+        var nx = x0 + w * s * i / (H - 1), ny = y - v * a;
+        if (i) line.quadraticCurveTo(px, py, (px + nx) / 2, (py + ny) / 2); else line.moveTo(nx, ny);
+        px = nx; py = ny;
       }
+      line.lineTo(px, py);
+      var area = new Path2D(line); area.lineTo(px, y + 40); area.lineTo(x0, y + 40); area.closePath();
+      var g = x.createLinearGradient(0, y - a, 0, y + 30); g.addColorStop(0, "#d3ded8"); g.addColorStop(1, "#e4e9e9"); x.fillStyle = g; x.fill(area);
+      var o = Math.min(1, z * 1.5) * Math.min(1, (1 - z) * 8 + .15), q = x.createLinearGradient(x0, 0, x0 + w * s, 0);
+      q.addColorStop(0, rgba(LOW, o)); q.addColorStop(.22, rgba(MID, o)); q.addColorStop(EDGE - .01, rgba(MID, o * .8));
+      q.addColorStop(EDGE + .005, rgba(end, o * fade)); q.addColorStop(1, rgba(end, o * fade));
+      x.strokeStyle = q; x.lineWidth = .8 + 1.1 * p; x.stroke(line);
     }
-    var btns = document.querySelectorAll(".lang button");
-    for (var j = 0; j < btns.length; j++) btns[j].classList.toggle("on", btns[j].getAttribute("data-lang") === lang);
-    try { localStorage.setItem("lm-lang", lang); } catch (e) {}
+    var s1 = m ? 1.12 : 1.04, s0 = m ? .7 : .74, lx = w / 2 - w * s1 / 2 + w * s1 * EDGE;
+    x.strokeStyle = "rgba(18,21,24,.5)"; x.setLineDash([3, 5]); x.lineWidth = 1; x.beginPath();
+    x.moveTo(w / 2 - w * s0 / 2 + w * s0 * EDGE, top - 6); x.lineTo(lx, bot + 4); x.stroke(); x.setLineDash([]);
+    cut.style.left = Math.min(w - 44, lx) + "px"; cut.style.top = bot + 10 + "px";
   }
-  var saved = "vi";
-  try { saved = localStorage.getItem("lm-lang") || "vi"; } catch (e) {}
-  applyLang(saved === "en" ? "en" : "vi");
-  document.querySelector(".lang").addEventListener("click", function (e) {
-    var b = e.target.closest("button[data-lang]");
-    if (b) applyLang(b.getAttribute("data-lang"));
+  function loop(now) {
+    raf = 0; if (!on) return;
+    var dt = Math.min(50, now - (last || now)) / 16.7; last = now;
+    mix += (sel - mix) * Math.min(1, .06 * dt); t += .045 * dt; draw(); raf = requestAnimationFrame(loop);
+  }
+  function run() { if (on && A && !still && !raf) { last = 0; raf = requestAnimationFrame(loop); } }
+  function say() { document.getElementById("say").textContent = SAY[lang][sel]; cut.textContent = CUT[lang]; }
+  function pick(n) {
+    sel = n; btns.forEach(function (b, i) { b.setAttribute("aria-pressed", i === n); }); say();
+    if (still) { mix = n; draw(); }
+  }
+  btns.forEach(function (b, i) { b.onclick = function () { touched = true; pick(i); }; });
+  function load() {
+    var s = document.createElement("script"); s.src = "assets/spec.js";
+    s.onload = function () { W = SPEC.W; H = SPEC.H; A = bytes(SPEC.lossless); B = bytes(SPEC.transcode); size(); draw(); run(); };
+    document.head.appendChild(s);
+  }
+  addEventListener("load", function () {
+    new IntersectionObserver(function (e, ob) { if (e[0].isIntersecting) { ob.disconnect(); load(); } }, { rootMargin: "400px" }).observe(c);
   });
+  new IntersectionObserver(function (e) { on = e[0].intersectionRatio > 0; run(); }, { threshold: [0, .01] }).observe(c);
+  /* Show the difference once by itself; any tap takes over. */
+  if (!still) new IntersectionObserver(function (e, ob) {
+    if (!e[0].isIntersecting) return;
+    ob.disconnect(); setTimeout(function () { if (!touched) pick(1); }, 2600);
+  }, { threshold: .6 }).observe(c);
+  new ResizeObserver(function () { size(); draw(); }).observe(c);
 
-  /* ---------- reveal on scroll ---------- */
-  var reveals = document.querySelectorAll(".reveal");
-  if (reduce || !("IntersectionObserver" in window)) {
-    for (var r = 0; r < reveals.length; r++) reveals[r].classList.add("in");
-  } else {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
-      });
-    }, { threshold: 0.16 });
-    for (var k = 0; k < reveals.length; k++) io.observe(reveals[k]);
+  /* ---------- The phone shows the screen of the group being read ---------- */
+  var shots = $(".stick img"), groups = $(".grp");
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      var n = groups.indexOf(e.target);
+      shots.forEach(function (im, i) { im.classList.toggle("on", i === n); });
+    });
+  }, { rootMargin: "-50% 0px -50% 0px" });
+  groups.forEach(function (g) { io.observe(g); });
+
+  /* ---------- Vietnamese / English ---------- */
+  var META = { vi: [document.title, $("meta[name=description]")[0].content],
+    en: ["Flaive: download lossless music and check it, on Android", "A free Android app that downloads lossless music, shows the spectrum of any song, keeps your library tidy and shares it with every player at home over Wi-Fi."] };
+  var btn = document.getElementById("lang");
+  function swap(el, get, set, en) { if (el._vi == null) el._vi = get(el); set(el, lang === "en" ? en : el._vi); }
+  function apply(l) {
+    lang = l; document.documentElement.lang = l;
+    document.title = META[l][0]; $("meta[name=description]")[0].content = META[l][1];
+    $("[data-en]").forEach(function (el) { swap(el, function (e) { return e.textContent; }, function (e, v) { e.textContent = v; }, el.getAttribute("data-en")); });
+    $("[data-alt-en]").forEach(function (el) { swap(el, function (e) { return e.alt; }, function (e, v) { e.alt = v; }, el.getAttribute("data-alt-en")); });
+    $("[data-label-en]").forEach(function (el) { swap(el, function (e) { return e.getAttribute("aria-label"); }, function (e, v) { e.setAttribute("aria-label", v); }, el.getAttribute("data-label-en")); });
+    $("img").forEach(function (im) {
+      var s = im.getAttribute("src"), n = s.replace(/^assets\/(vi|en)\//, "assets/" + l + "/");
+      if (n !== s) im.setAttribute("src", n);
+    });
+    btn.textContent = l === "en" ? "VI" : "EN"; btn.lang = l === "en" ? "vi" : "en";
+    btn.setAttribute("aria-label", l === "en" ? "VI, chuyển sang tiếng Việt" : "EN, switch to English");
+    say();
   }
-
+  var saved; try { saved = localStorage.getItem("lm-lang"); } catch (e) {}
+  if (saved === "en") apply("en");
+  btn.onclick = function () { apply(lang === "en" ? "vi" : "en"); try { localStorage.setItem("lm-lang", lang); } catch (e) {} };
 })();
 </script>
 </body>
