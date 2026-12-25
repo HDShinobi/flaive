@@ -553,11 +553,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get extensionVerificationOpened =>
-      'Opened browser to verify this source — try downloading again after signing in';
+      'Opened the browser to verify this source — the download continues once you\'re done';
 
   @override
   String get extensionVerificationSucceeded =>
-      'Verification complete — you can try downloading again';
+      'Verification complete — waiting songs will download now';
 
   @override
   String get extensionVerificationFailed =>

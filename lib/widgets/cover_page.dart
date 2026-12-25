@@ -164,7 +164,7 @@ class BigText extends StatelessWidget {
 TextSpan accentSafeSpan(String text, TextStyle style) {
   final pairs = RegExp('[FPTVWY](?=[ìĩ])').allMatches(text);
   if (pairs.isEmpty) return TextSpan(text: text);
-  final loose = TextStyle(letterSpacing: (style.fontSize ?? 14) * 0.05);
+  final loose = TextStyle(letterSpacing: (style.fontSize ?? 14) * 0.03);
   final spans = <TextSpan>[];
   var end = 0;
   for (final pair in pairs) {

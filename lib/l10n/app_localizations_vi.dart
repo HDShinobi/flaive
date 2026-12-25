@@ -538,11 +538,11 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get extensionVerificationOpened =>
-      'Đã mở trình duyệt để xác thực nguồn này — đăng nhập xong hãy thử tải lại';
+      'Đã mở trình duyệt để xác thực nguồn này — xong là bài tự tải tiếp';
 
   @override
   String get extensionVerificationSucceeded =>
-      'Xác thực xong — bạn có thể thử tải lại';
+      'Xác thực xong — bài đang chờ sẽ tự tải tiếp';
 
   @override
   String get extensionVerificationFailed =>

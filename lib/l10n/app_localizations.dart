@@ -1091,13 +1091,13 @@ abstract class AppLocalizations {
   /// Snackbar shown when a browser tab opens for an extension's signed-session verification
   ///
   /// In en, this message translates to:
-  /// **'Opened browser to verify this source — try downloading again after signing in'**
+  /// **'Opened the browser to verify this source — the download continues once you\'re done'**
   String get extensionVerificationOpened;
 
   /// Snackbar shown when an extension's browser verification succeeds
   ///
   /// In en, this message translates to:
-  /// **'Verification complete — you can try downloading again'**
+  /// **'Verification complete — waiting songs will download now'**
   String get extensionVerificationSucceeded;
 
   /// Snackbar shown when an extension's browser verification fails
