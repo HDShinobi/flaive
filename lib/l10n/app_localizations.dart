@@ -500,6 +500,12 @@ abstract class AppLocalizations {
   /// **'Failed · tap to retry'**
   String get queueStatusFailed;
 
+  /// No description provided for @queueStatusCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled · tap to download again'**
+  String get queueStatusCancelled;
+
   /// No description provided for @queueDownloadAnyway.
   ///
   /// In en, this message translates to:

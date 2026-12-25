@@ -1,10 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
-import '../providers/extensions_provider.dart';
+import '../providers/download_queue_provider.dart';
 import '../theme/app_tokens.dart';
 import '../util/format_progress.dart';
 import '../util/queue_view.dart';
@@ -117,12 +115,9 @@ class QueueLead extends ConsumerWidget {
                   child: RoundIconButton(
                     icon: Icons.close,
                     tooltip: t.cancel,
-                    onPressed: () => unawaited(
-                      ref
-                          .read(backendBridgeProvider)
-                          .cancelDownload(item.itemId)
-                          .catchError((_) {}),
-                    ),
+                    onPressed: () => ref
+                        .read(downloadQueueProvider.notifier)
+                        .cancel(item.itemId),
                   ),
                 ),
             ],

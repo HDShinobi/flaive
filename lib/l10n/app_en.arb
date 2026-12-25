@@ -81,6 +81,7 @@
   "downloadSheetNoSources": "No download source yet. Install one in Discover.",
   "queueStatusQueued": "In queue",
   "queueStatusFailed": "Failed · tap to retry",
+  "queueStatusCancelled": "Cancelled · tap to download again",
   "queueDownloadAnyway": "Download anyway",
   "queueAlreadyInLibrary": "Already in library",
   "queueStatusDone": "Verified · in Library",

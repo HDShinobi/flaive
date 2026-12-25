@@ -1,11 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
 import '../providers/download_queue_provider.dart';
-import '../providers/extensions_provider.dart';
 import '../theme/app_tokens.dart';
 import '../util/format_progress.dart';
 import '../util/queue_view.dart';
@@ -24,7 +21,6 @@ class QueueItem extends ConsumerWidget {
     final t = AppLocalizations.of(context);
     final tokens = context.tokens;
     final scheme = Theme.of(context).colorScheme;
-    final bridge = ref.read(backendBridgeProvider);
 
     final item = view.progress;
 
@@ -42,6 +38,7 @@ class QueueItem extends ConsumerWidget {
         statusColor = scheme.primary;
       case QueueItemState.failed:
         statusColor = tokens.down;
+      case QueueItemState.cancelled:
       case QueueItemState.queued:
         statusColor = scheme.onSurfaceVariant;
       case QueueItemState.unknown:
@@ -70,6 +67,8 @@ class QueueItem extends ConsumerWidget {
         statusLine = (view.error != null && view.error!.isNotEmpty)
             ? '${t.queueStatusFailed} · ${view.error}'
             : t.queueStatusFailed;
+      case QueueItemState.cancelled:
+        statusLine = t.queueStatusCancelled;
       case QueueItemState.done:
         statusLine = view.alreadyInLibrary
             ? t.queueAlreadyInLibrary
@@ -103,7 +102,7 @@ class QueueItem extends ConsumerWidget {
           icon: Icon(Icons.cancel_outlined, color: scheme.primary),
           tooltip: t.cancel,
           onPressed: () =>
-              unawaited(bridge.cancelDownload(item.itemId).catchError((_) {})),
+              ref.read(downloadQueueProvider.notifier).cancel(item.itemId),
         );
       case QueueItemState.finalizing:
         trailing = const SizedBox(
@@ -111,12 +110,16 @@ class QueueItem extends ConsumerWidget {
           height: 20,
           child: CircularProgressIndicator(strokeWidth: 2),
         );
-      case QueueItemState.failed:
+      case QueueItemState.failed || QueueItemState.cancelled:
+        final failed = state == QueueItemState.failed;
         // Retry via the persistent queue controller (removes old entry,
         // re-enqueues the track from scratch).
         trailing = IconButton(
-          icon: Icon(Icons.refresh, color: tokens.down),
-          tooltip: t.queueStatusFailed,
+          icon: Icon(
+            Icons.refresh,
+            color: failed ? tokens.down : scheme.onSurfaceVariant,
+          ),
+          tooltip: failed ? t.queueStatusFailed : t.queueStatusCancelled,
           onPressed: () =>
               ref.read(downloadQueueProvider.notifier).retry(item.itemId),
         );
@@ -275,10 +278,19 @@ class QueueDismissible extends ConsumerWidget {
   }
 }
 
-enum QueueItemState { downloading, finalizing, done, failed, queued, unknown }
+enum QueueItemState {
+  downloading,
+  finalizing,
+  done,
+  failed,
+  cancelled,
+  queued,
+  unknown,
+}
 
 QueueItemState resolveQueueState(String status) {
   final s = status.toLowerCase();
+  if (s.contains('cancel')) return QueueItemState.cancelled;
   if (s.contains('download')) return QueueItemState.downloading;
   // Backend reports "metadata" while writing tags/cover after the bytes land.
   if (s.contains('metadata') ||

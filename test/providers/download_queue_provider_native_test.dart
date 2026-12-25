@@ -19,6 +19,7 @@ import 'package:lossless_music_download/providers/download_queue_provider.dart';
 import 'package:lossless_music_download/providers/extensions_provider.dart';
 import 'package:lossless_music_download/services/backend_bridge.dart';
 import 'package:lossless_music_download/services/native_download_worker.dart';
+import 'package:lossless_music_download/widgets/track_tile.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _UnusedBridge extends BackendBridge {
@@ -125,12 +126,27 @@ class _PausedWorker extends _FakeNativeWorker {
       items: old.items.map((i) => NativeWorkerItemState(itemId: i.itemId,
         status: running ? 'queued' : 'done', progress: 0, bytesReceived: 0, bytesTotal: 0)).toList());
   }
+  void reportItem(String itemId, String status,
+      {bool running = true, String? error, String? errorType}) {
+    snapshotToReturn = NativeWorkerSnapshot(runId: snapshotToReturn!.runId,
+      isRunning: running, items: [NativeWorkerItemState(itemId: itemId,
+        status: status, progress: 0.3, bytesReceived: 30, bytesTotal: 100,
+        error: error, errorType: errorType)]);
+  }
   @override
   Future<void> cancelItem(String itemId) async { cancelledItems.add(itemId); }
   @override
   Future<void> pause() async { pauses++; }
   @override
   Future<void> resume() async { resumes++; }
+}
+
+Future<void> _until(ProviderContainer c, String status) async {
+  for (var i = 0; i < 150; i++) {
+    if (c.read(downloadQueueProvider).single.status == status) return;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  expect(c.read(downloadQueueProvider).single.status, status);
 }
 
 const _track = Track(id: 'native-track', name: 'Native Song', artists: 'Native Artist');
@@ -426,6 +442,80 @@ void main() {
     expect(worker.cancelledItems, [id]);
     expect(c.read(downloadQueueProvider), isEmpty);
     worker.report(paused: false, running: false);
+  });
+
+  group('a cancelled native row', () {
+    Future<(ProviderContainer, _PausedWorker, String)> cancelRunning() async {
+      final worker = _PausedWorker();
+      final c = ProviderContainer(overrides: [
+        backendBridgeProvider.overrideWithValue(_UnusedBridge()),
+        downloadDirPathProvider.overrideWithValue(Future.value('/fake/downloads')),
+        nativeDownloadWorkerProvider.overrideWithValue(worker),
+      ]);
+      addTearDown(c.dispose);
+      final queue = c.read(downloadQueueProvider.notifier);
+      await queue.enqueue(_track);
+      for (var i = 0; i < 100 && worker.startedBatches.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      final id = c.read(downloadQueueProvider).single.itemId;
+      worker.reportItem(id, 'downloading');
+      await _until(c, 'downloading');
+      queue.cancel(id);
+      return (c, worker, id);
+    }
+
+    test('is cancelled at once, through the service, and is not a failure', () async {
+      final (c, worker, id) = await cancelRunning();
+      expect(c.read(downloadQueueProvider).single.status, 'cancelled');
+      expect(c.read(downloadQueueProvider.notifier).stateForTrack(_track.id),
+          TrackDownloadState.idle);
+      // The service also stops link imports, which the engine knows nothing of.
+      expect(worker.cancelledItems, [id]);
+
+      worker.reportItem(id, 'downloading', running: true);
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      expect(c.read(downloadQueueProvider).single.status, 'cancelled');
+
+      worker.reportItem(id, 'failed', running: false,
+          error: 'download cancelled', errorType: 'cancelled');
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      expect(c.read(downloadQueueProvider).single.status, 'cancelled');
+    });
+
+    test('that had already finished is shown as downloaded', () async {
+      final (c, worker, id) = await cancelRunning();
+      worker.reportItem(id, 'done', running: false);
+      await _until(c, 'done');
+    });
+
+    test('can be downloaded again but is left out of "retry all failed"', () async {
+      final (c, worker, id) = await cancelRunning();
+      worker.reportItem(id, 'failed', running: false,
+          error: 'download cancelled', errorType: 'cancelled');
+      final queue = c.read(downloadQueueProvider.notifier);
+      queue.retryAllFailed();
+      expect(c.read(downloadQueueProvider).single.itemId, id);
+      queue.retry(id);
+      final again = c.read(downloadQueueProvider).single;
+      expect(again.itemId, isNot(id));
+      expect(again.status, 'queued');
+    });
+  });
+
+  test('a cancellation reported by the engine alone is not a failure', () async {
+    final worker = _FakeNativeWorker()
+      ..failItemsWith = (id) => NativeWorkerItemState(
+            itemId: id, status: 'failed', progress: 0, bytesReceived: 0,
+            bytesTotal: 0, error: 'download cancelled', errorType: 'cancelled');
+    final c = ProviderContainer(overrides: [
+      backendBridgeProvider.overrideWithValue(_UnusedBridge()),
+      downloadDirPathProvider.overrideWithValue(Future.value('/fake/downloads')),
+      nativeDownloadWorkerProvider.overrideWithValue(worker),
+    ]);
+    addTearDown(c.dispose);
+    await c.read(downloadQueueProvider.notifier).enqueue(_track);
+    await _until(c, 'cancelled');
   });
 
   test('local pause and resume survive stale snapshots until native acknowledges', () async {

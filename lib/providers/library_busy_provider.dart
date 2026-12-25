@@ -8,8 +8,7 @@ import 'download_dir_provider.dart';
 import 'download_options_provider.dart';
 import 'download_queue_provider.dart';
 
-bool isActiveLibraryDownload(DownloadEntry entry) =>
-    entry.status != 'done' && entry.status != 'failed';
+bool isActiveLibraryDownload(DownloadEntry entry) => !entry.isFinished;
 
 final libraryQueueBusyProvider = Provider<bool>(
   (ref) => ref.watch(downloadQueueProvider).any(isActiveLibraryDownload),

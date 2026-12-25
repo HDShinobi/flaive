@@ -107,7 +107,8 @@ class DownloadEntry {
       DownloadEntry(
         track: Track.fromJson(json['track'] as Map<String, dynamic>),
         itemId: json['item_id'] as String,
-        status: 'failed',
+        // Older versions saved a cancelled download as a failure.
+        status: _wasCancelled(json['error_type'] as String?) ? 'cancelled' : 'failed',
         progress: 0,
         bytesReceived: 0,
         service: json['service'] as String?,
@@ -159,7 +160,7 @@ class DownloadEntry {
       speedBytesPerSec: speedBytesPerSec ?? this.speedBytesPerSec,
       eta: eta ?? this.eta,
       error: alreadyInLibrary == true ? null : error ?? this.error,
-      errorType: (status == 'queued' || status == 'done') ? null : errorType ?? this.errorType,
+      errorType: (status == 'queued' || status == 'done' || status == 'cancelled') ? null : errorType ?? this.errorType,
       providersTried: (status == 'queued' || status == 'done') ? null : providersTried ?? this.providersTried,
       service: service,
       quality: quality,
@@ -172,7 +173,15 @@ class DownloadEntry {
       bypassDuplicateCheck: bypassDuplicateCheck,
     );
   }
+
+  /// Nothing more happens to this row unless the user asks for it.
+  bool get isFinished =>
+      status == 'done' || status == 'failed' || status == 'cancelled';
 }
+
+/// Whether the engine or the import downloader stopped because it was told to.
+/// They report that as a failure; the queue does not.
+bool _wasCancelled(String? errorType) => errorType == 'cancelled';
 
 // ---------------------------------------------------------------------------
 // DownloadQueueController — client-side persistent download queue
@@ -283,11 +292,15 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     }
   }
 
+  /// Still in the queue, and neither finished nor cancelled.
+  bool _isLive(String itemId) =>
+      state.any((e) => e.itemId == itemId && !e.isFinished);
+
   Future<bool> _waitForAdmission(String itemId) async {
-    while (ref.mounted && state.any((e) => e.itemId == itemId)) {
+    while (ref.mounted && _isLive(itemId)) {
       final allowed = !ref.read(wifiOnlyProvider) ||
           await ref.read(downloadNetworkAllowedProvider.future);
-      if (!ref.mounted || !state.any((e) => e.itemId == itemId)) return false;
+      if (!ref.mounted || !_isLive(itemId)) return false;
       ref.read(queuePauseReasonProvider.notifier).set(
         _manualPaused ? 'paused' : !allowed ? 'waiting_wifi' : null);
       if (!_manualPaused && allowed) return true;
@@ -569,7 +582,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       final admitted = <DownloadEntry>[];
       for (var i = 0; i < entries.length; i++) {
         final entry = entries[i];
-        if (!state.any((e) => e.itemId == entry.itemId && e.status != 'done' && e.status != 'failed')) continue;
+        if (!_isLive(entry.itemId)) continue;
         final match = matches[i];
         if (entry.bypassDuplicateCheck || match == null) {
           admitted.add(entry);
@@ -973,6 +986,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
   }
 
   DownloadEntry _applyNativeItemState(DownloadEntry entry, NativeWorkerItemState item) {
+    // Only a file that was finished before the cancel got through changes this.
+    if (entry.status == 'cancelled' && item.status != 'done') return entry;
     // Late terminal snapshots may supply the error/service missing in progress.
     if ((entry.status == 'done' || entry.status == 'failed') &&
         entry.status != item.status &&
@@ -984,7 +999,11 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
         ? _existingLibraryPath(item.error)
         : null;
     final updated = entry.copyWith(
-      status: existingPath != null ? 'done' : item.status,
+      status: existingPath != null
+          ? 'done'
+          : item.status == 'failed' && _wasCancelled(item.errorType)
+          ? 'cancelled'
+          : item.status,
       progress: existingPath != null ? 1.0 : item.progress,
       bytesReceived: item.bytesReceived,
       totalBytes: item.bytesTotal > 0 ? item.bytesTotal : entry.totalBytes,
@@ -1008,10 +1027,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
   // fake Hi-Res auto-check or CD redownload (native worker only).
   Future<void> _runDartFallback(DownloadEntry next,
       {bool historyChecked = false}) async {
-    if (!ref.mounted || !state.any((e) => e.itemId == next.itemId &&
-        e.status != 'done' && e.status != 'failed')) {
-      return;
-    }
+    if (!ref.mounted || !_isLive(next.itemId)) return;
     if (next.track.importSource != null) {
       // Only the Android worker can fetch these; the engine would search for a
       // different file by name instead.
@@ -1024,7 +1040,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     _setStatus(next.itemId, 'downloading');
     DownloadEntry? completed;
     try {
-      if (!ref.mounted || !state.any((e) => e.itemId == next.itemId)) return;
+      if (!ref.mounted || !_isLive(next.itemId)) return;
       if (_manualPaused || ref.read(wifiOnlyProvider)) {
         _setStatus(next.itemId, 'queued');
         if (!await _waitForAdmission(next.itemId)) return;
@@ -1069,7 +1085,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       final excludedTags = ref.read(excludedDownloadTagsProvider);
 
       final coverUrl = await _prepareDownloadCover(next.track);
-      if (!ref.mounted || !state.any((e) => e.itemId == next.itemId)) return;
+      if (!ref.mounted || !_isLive(next.itemId)) return;
       final req = DownloadRequest(
         trackName: next.track.name,
         artistName: next.track.artists,
@@ -1413,8 +1429,21 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     unawaited(_processQueue());
   }
 
+  /// Stops a download but keeps its row, so it can be started again.
+  void cancel(String itemId) {
+    if (state.any((e) => e.itemId == itemId && e.isFinished)) return;
+    _samples.remove(itemId);
+    _setStatus(itemId, 'cancelled');
+    _stopDownload(itemId);
+  }
+
   void remove(String itemId) {
     _removeLocal(itemId);
+    _stopDownload(itemId);
+  }
+
+  /// Goes through the service while it runs: only it can stop a link import.
+  void _stopDownload(String itemId) {
     final worker = _activeWorker;
     final bridge = ref.read(backendBridgeProvider);
     unawaited(() async {
@@ -1474,7 +1503,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
   ) {
     // Late engine progress cannot revive an item requeued by native stop.
     if (_nativeRunStopped && entry.status == 'queued') return entry;
-    if (entry.status == 'done' || entry.status == 'failed') return entry;
+    if (entry.isFinished) return entry;
     // No matching backend progress yet — keep current state.
     if (p == null) return entry;
 
@@ -1518,9 +1547,11 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
   }
 
   /// Maps a raw backend status string to a keyword understood by QueueItem's
-  /// _resolveState: 'downloading' | 'finalizing' | 'done' | 'failed' | 'queued'.
+  /// _resolveState: 'downloading' | 'finalizing' | 'done' | 'failed' |
+  /// 'cancelled' | 'queued'.
   static String _mapStatus(String raw, {required String fallback}) {
     final s = raw.toLowerCase();
+    if (s.contains('cancel')) { return 'cancelled'; }
     if (s.contains('download')) { return 'downloading'; }
     if (s.contains('metadata') ||
         s.contains('finaliz') ||
@@ -1542,6 +1573,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       String? resolvedService, String? filePath, bool? alreadyInLibrary}) {
     state = state.map((entry) {
       if (entry.itemId != itemId) return entry;
+      if (entry.status == 'cancelled' && status != 'done') return entry;
+      if (status == 'failed' && _wasCancelled(errorType)) status = 'cancelled';
       final updated = entry.copyWith(
         status: status,
         progress: progressIfDone ?? entry.progress,
@@ -1566,6 +1599,9 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     if (before.status != after.status && after.status == 'queued') {
       // The automatic rate-limit retry reuses itemId for a new attempt.
       _loggedLifecycleEvents.remove(after.itemId);
+    }
+    if (after.status == 'cancelled' && before.status != 'cancelled') {
+      printAppLog(LogLevel.info, 'Queue', 'Cancelled; item=${after.itemId}');
     }
     if (after.status != 'done' && after.status != 'failed') return;
     final logged = _loggedLifecycleEvents.putIfAbsent(after.itemId, () => {});
@@ -1622,7 +1658,9 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     _setStatus(itemId, 'downloading',
         error: 'Rate limited · retrying after ${delay.inSeconds}s');
     await Future<void>.delayed(delay);
-    if (!state.any((e) => e.itemId == itemId)) return true; // removed/cancelled
+    if (!state.any((e) => e.itemId == itemId && e.status != 'cancelled')) {
+      return true; // removed or cancelled meanwhile
+    }
     _setStatus(itemId, 'queued', error: null);
     unawaited(_processQueue());
     return true;

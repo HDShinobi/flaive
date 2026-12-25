@@ -81,6 +81,11 @@ void main() {
       // The running download leads the page, with its cancel button on the cover.
       expect(find.widgetWithIcon(IconButton, Icons.close), findsOneWidget);
       expect(find.textContaining('MB'), findsWidgets);
+
+      await tester.tap(find.widgetWithIcon(IconButton, Icons.close));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancelled · tap to download again'), findsOneWidget);
+      expect(find.byIcon(Icons.close), findsNothing);
     });
 
     for (final locale in ['en', 'vi']) {

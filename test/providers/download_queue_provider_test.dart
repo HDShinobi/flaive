@@ -48,6 +48,7 @@ class _FakeBridge extends BackendBridge {
   }
 
   final List<String> cancelCalls = [];
+  Completer<void>? downloadGate;
   final List<DownloadRequest> downloadCalls = [];
 
   // Returns exists:true when duplicateIsrc is set and matches.
@@ -91,6 +92,7 @@ class _FakeBridge extends BackendBridge {
   Future<Map<String, dynamic>> downloadByStrategy(DownloadRequest req) async {
     downloadCalls.add(req);
     if (throwOnDownload) throw Exception('download error');
+    if (downloadGate case final gate?) await gate.future;
     return downloadResult;
   }
 
@@ -486,6 +488,31 @@ void main() {
 
       expect(container.read(downloadQueueProvider), isEmpty);
       expect(bridge.cancelCalls, contains(itemId));
+    });
+
+    test('cancel keeps the row as cancelled when the engine then gives up', () async {
+      final gate = Completer<void>();
+      final bridge = _FakeBridge()
+        ..downloadGate = gate
+        ..downloadResult = {
+          'success': false,
+          'error': 'download cancelled',
+          'error_type': 'cancelled',
+        };
+      final container = _makeContainer(bridge);
+      addTearDown(container.dispose);
+      final notifier = container.read(downloadQueueProvider.notifier);
+      await notifier.enqueue(_track);
+      await _pump();
+      final itemId = container.read(downloadQueueProvider).single.itemId;
+      expect(bridge.downloadCalls, hasLength(1));
+
+      notifier.cancel(itemId);
+      expect(container.read(downloadQueueProvider).single.status, 'cancelled');
+      expect(bridge.cancelCalls, [itemId]);
+      gate.complete();
+      await _pump();
+      expect(container.read(downloadQueueProvider).single.status, 'cancelled');
     });
 
     for (final sample in [

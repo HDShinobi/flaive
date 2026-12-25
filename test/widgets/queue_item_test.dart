@@ -19,11 +19,19 @@ import 'package:lossless_music_download/widgets/queue_item.dart';
 class _Queue extends DownloadQueueController {
   final String path;
   String? downloadedAnyway;
+  String? retried;
+  String? cancelled;
   _Queue(this.path);
   @override
   void downloadAnyway(String itemId) {
     downloadedAnyway = itemId;
   }
+
+  @override
+  void retry(String itemId) => retried = itemId;
+
+  @override
+  void cancel(String itemId) => cancelled = itemId;
 
   @override
   List<DownloadEntry> build() => [
@@ -329,9 +337,10 @@ void main() {
       expect(find.byIcon(Icons.cancel_outlined), findsOneWidget);
     });
 
-    testWidgets('downloading item cancel icon calls cancelDownload',
+    testWidgets('downloading item cancel icon goes through the queue',
         (tester) async {
       final bridge = _FakeBridge();
+      final queue = _Queue('/old/My Song.flac');
       final view = QueueItemView(
         progress: const DownloadProgress(
           itemId: 'track-abc-123',
@@ -342,13 +351,43 @@ void main() {
         track: track,
       );
 
-      await _pumpView(tester, view, bridge);
+      await _pumpView(tester, view, bridge, queue: queue);
 
       await tester.tap(find.byIcon(Icons.cancel_outlined));
       await tester.pumpAndSettle();
 
-      expect(bridge.cancelCalls, contains('track-abc-123'));
+      expect(queue.cancelled, 'track-abc-123');
     });
+
+    for (final (locale, text) in [
+      ('en', 'Cancelled · tap to download again'),
+      ('vi', 'Đã huỷ · chạm để tải lại'),
+    ]) {
+      testWidgets('cancelled item is not shown as an error ($locale)',
+          (tester) async {
+        final queue = _Queue('/old/My Song.flac');
+        await _pumpView(
+          tester,
+          const QueueItemView(
+            progress: DownloadProgress(
+              itemId: 'track-cancelled',
+              status: 'cancelled',
+              progress: 0.3,
+              bytesReceived: 10,
+            ),
+            track: track,
+            error: 'download cancelled',
+          ),
+          _FakeBridge(),
+          locale: Locale(locale),
+          queue: queue,
+        );
+        expect(find.text(text), findsOneWidget);
+        expect(find.textContaining('download cancelled'), findsNothing);
+        await tester.tap(find.byIcon(Icons.refresh));
+        expect(queue.retried, 'track-cancelled');
+      });
+    }
 
     testWidgets('failed item shows failed status text', (tester) async {
       final bridge = _FakeBridge();

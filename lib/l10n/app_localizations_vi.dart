@@ -216,6 +216,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get queueStatusFailed => 'Lỗi · chạm để thử lại';
 
   @override
+  String get queueStatusCancelled => 'Đã huỷ · chạm để tải lại';
+
+  @override
   String get queueDownloadAnyway => 'Tải lại';
 
   @override

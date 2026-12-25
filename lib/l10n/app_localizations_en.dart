@@ -216,6 +216,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get queueStatusFailed => 'Failed · tap to retry';
 
   @override
+  String get queueStatusCancelled => 'Cancelled · tap to download again';
+
+  @override
   String get queueDownloadAnyway => 'Download anyway';
 
   @override
