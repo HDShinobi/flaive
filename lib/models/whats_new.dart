@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../services/update_checker.dart';
 
-enum WhatsNewPicture { importLink, downloadTags }
+enum WhatsNewPicture { importLink, downloadTags, coverLed, cancelled }
 
 typedef WhatsNewText = String Function(AppLocalizations t);
 
@@ -48,6 +48,29 @@ final List<WhatsNewEntry> whatsNewEntries = [
         title: (t) => t.whatsNewTagsTitle,
         body: (t) => t.whatsNewTagsBody,
         picture: WhatsNewPicture.downloadTags,
+      ),
+    ],
+    extraLine: (t) => t.whatsNewFixes,
+  ),
+  WhatsNewEntry(
+    version: '1.0.0',
+    cards: [
+      WhatsNewCard(
+        icon: Icons.auto_awesome_outlined,
+        title: (t) => t.whatsNewLookTitle,
+        body: (t) => t.whatsNewLookBody,
+        picture: WhatsNewPicture.coverLed,
+      ),
+      WhatsNewCard(
+        icon: Icons.close,
+        title: (t) => t.whatsNewCancelTitle,
+        body: (t) => t.whatsNewCancelBody,
+        picture: WhatsNewPicture.cancelled,
+      ),
+      WhatsNewCard(
+        icon: Icons.extension_outlined,
+        title: (t) => t.whatsNewSourcesTitle,
+        body: (t) => t.whatsNewSourcesBody,
       ),
     ],
     extraLine: (t) => t.whatsNewFixes,

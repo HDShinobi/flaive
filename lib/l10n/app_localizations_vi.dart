@@ -1602,6 +1602,27 @@ class AppLocalizationsVi extends AppLocalizations {
   String get whatsNewTagsBody => 'Tự chọn thông tin ghi vào file nhạc.';
 
   @override
+  String get whatsNewLookTitle => 'Giao diện mới';
+
+  @override
+  String get whatsNewLookBody =>
+      'Ảnh bìa lớn ở trang Tìm, album, nghệ sĩ và hàng đợi.';
+
+  @override
+  String get whatsNewCancelTitle => 'Huỷ tải gọn hơn';
+
+  @override
+  String get whatsNewCancelBody =>
+      'Bấm huỷ là bài dừng ngay và nằm chờ để bạn tải lại.';
+
+  @override
+  String get whatsNewSourcesTitle => 'Dùng được các nguồn mới nhất';
+
+  @override
+  String get whatsNewSourcesBody =>
+      'Mở Cài đặt › Nguồn & Extension để cập nhật nguồn đang dùng.';
+
+  @override
   String get whatsNewFixes => 'Sửa lỗi và chạy ổn định hơn.';
 
   @override

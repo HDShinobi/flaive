@@ -96,4 +96,14 @@ void main() {
     ]);
     expect(entry.extraLine, isNotNull);
   });
+
+  test('1.0.0 shows the new look first', () {
+    final entry = whatsNewEntryFor('1.0.0')!;
+    expect(entry.version, '1.0.0');
+    expect(entry.cards.map((c) => c.picture), [
+      WhatsNewPicture.coverLed,
+      WhatsNewPicture.cancelled,
+      null,
+    ]);
+  });
 }

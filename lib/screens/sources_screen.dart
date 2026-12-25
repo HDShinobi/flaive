@@ -34,6 +34,8 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: SegmentedButton<int>(
+              // The tick leaves too little room for "Khám phá" on some fonts.
+              showSelectedIcon: false,
               segments: [
                 ButtonSegment(value: 0, label: Text(t.tabInstalled)),
                 ButtonSegment(value: 1, label: Text(t.tabDiscover)),

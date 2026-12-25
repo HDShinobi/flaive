@@ -2990,6 +2990,42 @@ abstract class AppLocalizations {
   /// **'Decide what information is written to your music files.'**
   String get whatsNewTagsBody;
 
+  /// No description provided for @whatsNewLookTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A new look'**
+  String get whatsNewLookTitle;
+
+  /// No description provided for @whatsNewLookBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Large cover art on Search, albums, artists and the queue.'**
+  String get whatsNewLookBody;
+
+  /// No description provided for @whatsNewCancelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cleaner cancelling'**
+  String get whatsNewCancelTitle;
+
+  /// No description provided for @whatsNewCancelBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel a song and it stops at once, ready to download again.'**
+  String get whatsNewCancelBody;
+
+  /// No description provided for @whatsNewSourcesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Works with the latest sources'**
+  String get whatsNewSourcesTitle;
+
+  /// No description provided for @whatsNewSourcesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings › Sources & Extensions to update the ones you use.'**
+  String get whatsNewSourcesBody;
+
   /// No description provided for @whatsNewFixes.
   ///
   /// In en, this message translates to:

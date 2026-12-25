@@ -9,8 +9,9 @@ import '../theme/app_tokens.dart';
 @visibleForTesting
 ImageProvider Function(String source)? debugCoverProvider;
 
-/// Artwork from a remote [url] or a local file [path], with a quiet
-/// placeholder while loading and [fallbackIcon] when there is no picture.
+/// Artwork from a remote [url] or a local file [path], either of which may name
+/// a bundled asset instead. Shows a quiet placeholder while loading and
+/// [fallbackIcon] when there is no picture.
 class CoverArt extends StatelessWidget {
   const CoverArt({
     super.key,
@@ -67,7 +68,11 @@ class CoverArt extends StatelessWidget {
     } else if (debugProvider != null || !source.startsWith('http')) {
       picture = Image(
         image: ResizeImage(
-          debugProvider?.call(source) ?? FileImage(File(source)),
+          debugProvider?.call(source) ??
+              (source.startsWith('assets/')
+                      ? AssetImage(source)
+                      : FileImage(File(source)))
+                  as ImageProvider,
           width: pixels,
           allowUpscaling: false,
         ),

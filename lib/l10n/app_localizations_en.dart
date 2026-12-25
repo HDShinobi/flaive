@@ -1634,6 +1634,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'Decide what information is written to your music files.';
 
   @override
+  String get whatsNewLookTitle => 'A new look';
+
+  @override
+  String get whatsNewLookBody =>
+      'Large cover art on Search, albums, artists and the queue.';
+
+  @override
+  String get whatsNewCancelTitle => 'Cleaner cancelling';
+
+  @override
+  String get whatsNewCancelBody =>
+      'Cancel a song and it stops at once, ready to download again.';
+
+  @override
+  String get whatsNewSourcesTitle => 'Works with the latest sources';
+
+  @override
+  String get whatsNewSourcesBody =>
+      'Open Settings › Sources & Extensions to update the ones you use.';
+
+  @override
   String get whatsNewFixes => 'Bug fixes and better stability.';
 
   @override

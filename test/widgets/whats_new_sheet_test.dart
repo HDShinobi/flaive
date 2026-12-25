@@ -227,6 +227,23 @@ void main() {
     expect(picture, findsNothing);
   });
 
+  for (final locale in ['vi', 'en']) {
+    testWidgets('1.0.0 fits a small phone with large text ($locale)', (
+      tester,
+    ) async {
+      setViewSize(tester, const Size(320, 640));
+      await open(
+        tester,
+        locale: locale,
+        scale: 1.5,
+        custom: whatsNewEntries.singleWhere((e) => e.version == '1.0.0'),
+      );
+      expect(find.text('FLAIVE 1.0.0'), findsOneWidget);
+      expect(picture, findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('0.16.0 fits on one page in vertical order', (tester) async {
     // Ahem wraps the release copy and picture labels onto extra lines. Loaded
     // fonts stay registered, so keep this test last in the file.
