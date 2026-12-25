@@ -96,8 +96,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Count header: "2 files" (en)
-      expect(find.text('2 files'), findsOneWidget);
+      // Count and total size under the title.
+      expect(find.text('2 tracks · 3 MB'), findsOneWidget);
       // Entry names (stripped of extension via LibraryTrackTile._displayName)
       expect(find.text('a'), findsOneWidget);
       expect(find.text('b'), findsOneWidget);

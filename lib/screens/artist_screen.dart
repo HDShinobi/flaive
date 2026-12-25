@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +14,8 @@ import '../providers/extensions_provider.dart';
 import '../providers/library_provider.dart';
 import '../services/download_paths.dart';
 import '../theme/app_tokens.dart';
+import '../widgets/cover_art.dart';
+import '../widgets/cover_page.dart';
 import '../widgets/download_sheet.dart';
 import 'album_screen.dart';
 
@@ -20,10 +23,18 @@ import 'album_screen.dart';
 // Route args
 // ---------------------------------------------------------------------------
 class ArtistRouteArgs {
-  const ArtistRouteArgs({required this.id, required this.name, this.coverUrl});
+  const ArtistRouteArgs({
+    required this.id,
+    required this.name,
+    this.coverUrl,
+    this.heroTag,
+  });
   final String id;
   final String name;
   final String? coverUrl;
+
+  /// Matches the picture that was tapped, so it grows into the header.
+  final Object? heroTag;
 }
 
 // ---------------------------------------------------------------------------
@@ -224,34 +235,24 @@ class ArtistScreen extends ConsumerStatefulWidget {
     required this.id,
     required this.name,
     this.coverUrl,
+    this.heroTag,
   });
 
   final String id;
   final String name;
   final String? coverUrl;
+  final Object? heroTag;
 
   @override
   ConsumerState<ArtistScreen> createState() => _ArtistScreenState();
 }
 
 class _ArtistScreenState extends ConsumerState<ArtistScreen> {
-  final _scroll = ScrollController();
   final _popularPageCtrl = PageController();
-  bool _titleVisible = false;
   int _popularPage = 0;
 
   @override
-  void initState() {
-    super.initState();
-    _scroll.addListener(() {
-      final show = _scroll.offset > 300;
-      if (show != _titleVisible) setState(() => _titleVisible = show);
-    });
-  }
-
-  @override
   void dispose() {
-    _scroll.dispose();
     _popularPageCtrl.dispose();
     super.dispose();
   }
@@ -308,6 +309,7 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
     final t = AppLocalizations.of(context);
     final allTracks = data.topTracks;
     showModalBottomSheet(
+      useRootNavigator: true,
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -362,7 +364,11 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
     );
   }
 
-  void _openAlbum(BuildContext context, ArtistAlbumCard album) {
+  void _openAlbum(
+    BuildContext context,
+    ArtistAlbumCard album, [
+    Object? heroTag,
+  ]) {
     context.push(
       '/search/album',
       extra: AlbumRouteArgs(
@@ -370,6 +376,7 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
         name: album.name,
         artist: album.artists,
         coverUrl: album.coverUrl,
+        heroTag: heroTag,
       ),
     );
   }
@@ -396,40 +403,39 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
         })
         .toSet();
 
+    final data = async.value;
     return Scaffold(
-      body: async.when(
-        loading: () => CustomScrollView(
-          slivers: [
-            _buildAppBar(context, cs, data: null),
-            const SliverFillRemaining(
-                child: Center(child: CircularProgressIndicator())),
-          ],
-        ),
-        error: (e, _) => CustomScrollView(
-          slivers: [
-            _buildAppBar(context, cs, data: null),
+      body: CoverPage(
+        title: data?.name ?? widget.name,
+        url: data?.imageUrl ?? widget.coverUrl,
+        heroTag: widget.heroTag,
+        fallbackIcon: Icons.person_outline,
+        alignment: Alignment.topCenter,
+        solidBottom: data == null ? 0 : 60,
+        lead: _buildLead(context, data),
+        slivers: [
+          if (data == null)
             SliverFillRemaining(
+              hasScrollBody: false,
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
-                  child: Text('$e',
-                      style: TextStyle(color: cs.error),
-                      textAlign: TextAlign.center),
+                  child: async.hasError
+                      ? Text(
+                          '${async.error}',
+                          style: TextStyle(color: cs.error),
+                          textAlign: TextAlign.center,
+                        )
+                      : const CircularProgressIndicator(),
                 ),
               ),
-            ),
-          ],
-        ),
-        data: (data) => CustomScrollView(
-          controller: _scroll,
-          slivers: [
-            _buildAppBar(context, cs, data: data),
-
+            )
+          else ...[
             // Popular tracks
             if (data.topTracks.isNotEmpty) ...[
               SliverToBoxAdapter(
-                child: _SectionHeader(
-                  title: t.artistSectionCount(t.artistPopular, data.topTracks.length.clamp(0, 10)),
+                child: SectionHeading(
+                  t.artistSectionCount(t.artistPopular, data.topTracks.length.clamp(0, 10)),
                 ),
               ),
               SliverToBoxAdapter(
@@ -478,10 +484,8 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
             if (data.compilations.isNotEmpty)
               _buildAlbumSection(
                   context, t.artistSectionCount(t.artistCompilations, data.compilations.length), data.compilations),
-
-            const SliverToBoxAdapter(child: SizedBox(height: 48)),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -495,153 +499,50 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _SectionHeader(title: title),
-          _AlbumScroll(albums: albums, onTap: (a) => _openAlbum(context, a)),
+          SectionHeading(title),
+          _AlbumScroll(
+            albums: albums,
+            heroPrefix: 'artist-${widget.id}-$title',
+            onTap: (album, tag) => _openAlbum(context, album, tag),
+          ),
         ],
       ),
     );
   }
 
-  SliverAppBar _buildAppBar(
-    BuildContext context,
-    ColorScheme cs, {
-    required ArtistData? data,
-  }) {
+  Widget _buildLead(BuildContext context, ArtistData? data) {
     final t = AppLocalizations.of(context);
-    final imageUrl = data?.imageUrl ?? widget.coverUrl;
-    final hasImage = imageUrl != null && imageUrl.isNotEmpty;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
+    final n = data?.listeners ?? 0;
+    final compact = n >= 1_000_000
+        ? '${(n / 1_000_000).toStringAsFixed(1)}M'
+        : n >= 1_000
+        ? '${(n / 1_000).toStringAsFixed(0)}K'
+        : '$n';
 
-    String? listenersText;
-    if (data?.listeners != null && data!.listeners! > 0) {
-      final n = data.listeners!;
-      final compact = n >= 1_000_000
-          ? '${(n / 1_000_000).toStringAsFixed(1)}M'
-          : n >= 1_000
-              ? '${(n / 1_000).toStringAsFixed(0)}K'
-              : '$n';
-      listenersText = t.artistMonthlyListeners(compact);
-    }
-
-    return SliverAppBar(
-      expandedHeight: 380,
-      pinned: true,
-      stretch: true,
-      backgroundColor: cs.surface,
-      surfaceTintColor: Colors.transparent,
-      leading: Padding(
-        padding: const EdgeInsets.all(8),
-        child: _CircleButton(
-          icon: Icons.arrow_back,
-          onTap: () => Navigator.of(context).pop(),
-        ),
-      ),
-      title: AnimatedOpacity(
-        duration: const Duration(milliseconds: 200),
-        opacity: _titleVisible ? 1.0 : 0.0,
-        child: Text(
-          data?.name ?? widget.name,
-          style: TextStyle(
-              color: cs.onSurface,
-              fontWeight: FontWeight.w600,
-              fontSize: 16),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-      flexibleSpace: FlexibleSpaceBar(
-        collapseMode: CollapseMode.none,
-        stretchModes: const [StretchMode.zoomBackground],
-        background: Stack(
-          fit: StackFit.expand,
-          children: [
-            // Background image
-            if (hasImage)
-              Image.network(
-                imageUrl,
-                fit: BoxFit.cover,
-                alignment: Alignment.topCenter,
-                errorBuilder: (context, e, st) => Container(
-                  color: cs.surfaceContainerHighest,
-                  child: Icon(Icons.person, size: 80, color: cs.onSurfaceVariant),
-                ),
-              )
-            else
-              Container(
-                color: cs.surfaceContainerHighest,
-                child: Icon(Icons.person, size: 80, color: cs.onSurfaceVariant),
-              ),
-
-            // Gradient
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.transparent,
-                    Colors.black.withValues(alpha: 0.2),
-                    Colors.black.withValues(alpha: 0.65),
-                    isDark ? cs.surface : Colors.black.withValues(alpha: 0.85),
-                  ],
-                  stops: const [0.0, 0.4, 0.72, 1.0],
-                ),
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LeadTitle(data?.name ?? widget.name),
+        if (n > 0) ...[
+          const SizedBox(height: 6),
+          Text(
+            t.artistMonthlyListeners(compact),
+            style: AppText.body.copyWith(color: scheme.onSurface),
+          ),
+        ],
+        const SizedBox(height: 16),
+        if (data != null)
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 52),
+              padding: const EdgeInsets.symmetric(horizontal: 24),
             ),
-
-            // Bottom info row
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: 16,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          data?.name ?? widget.name,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                            shadows: [
-                              Shadow(
-                                  offset: Offset(0, 1),
-                                  blurRadius: 4,
-                                  color: Color(0x88000000))
-                            ],
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (listenersText != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            listenersText,
-                            style: const TextStyle(
-                                color: Colors.white70, fontSize: 13),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (data != null) ...[
-                    const SizedBox(width: 8),
-                    _CircleButton(
-                      icon: Icons.download_outlined,
-                      onTap: () => _showDownloadAllOptions(context, data),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+            onPressed: () => _showDownloadAllOptions(context, data),
+            icon: const Icon(Icons.download_outlined),
+            label: Text(t.download),
+          ),
+      ],
     );
   }
 }
@@ -674,6 +575,10 @@ class _PopularCarousel extends StatelessWidget {
 
   static const _perPage = 5;
 
+  /// Two lines of text and padding, so large text settings still fit.
+  static double _rowHeight(BuildContext context) =>
+      math.max(66, MediaQuery.textScalerOf(context).scale(42) + 16);
+
   bool _inLibrary(Track t) {
     final normalized =
         stripTrackNumberPrefix(t.name.toLowerCase(), requireDot: true);
@@ -688,7 +593,7 @@ class _PopularCarousel extends StatelessWidget {
     return Column(
       children: [
         SizedBox(
-          height: _perPage * 64.0,
+          height: _perPage * _rowHeight(context),
           child: PageView.builder(
             controller: pageCtrl,
             itemCount: pageCount,
@@ -763,6 +668,8 @@ class _PopularTrackRow extends StatelessWidget {
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
     final tokens = context.tokens;
+    final album = track.albumName ?? '';
+    final detail = album.isEmpty ? track.artists : album;
 
     return InkWell(
       onTap: onTap,
@@ -776,31 +683,17 @@ class _PopularTrackRow extends StatelessWidget {
               child: Text(
                 '$rank',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: cs.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
+                style: tokens.mono
+                    .merge(AppText.body)
+                    .copyWith(color: cs.onSurfaceVariant),
               ),
             ),
             const SizedBox(width: 8),
-            // Cover
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: SizedBox.square(
-                dimension: 48,
-                child: track.coverUrl != null
-                    ? Image.network(track.coverUrl!,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, e, st) => Container(
-                            color: tokens.surface3,
-                            child: Icon(Icons.music_note,
-                                size: 24, color: cs.onSurfaceVariant)))
-                    : Container(
-                        color: tokens.surface3,
-                        child: Icon(Icons.music_note,
-                            size: 24, color: cs.onSurfaceVariant)),
-              ),
+            CoverArt(
+              url: track.coverUrl,
+              size: 52,
+              radius: 12,
+              fallbackIcon: Icons.music_note,
             ),
             const SizedBox(width: 12),
             // Track info
@@ -813,60 +706,61 @@ class _PopularTrackRow extends StatelessWidget {
                     track.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontWeight: FontWeight.w500,
-                        color: cs.onSurface,
-                        fontSize: 14),
+                    style: AppText.title.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface,
+                    ),
                   ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: GestureDetector(
-                          onTap: track.albumName != null ? onAlbumTap : null,
-                          child: Text(
-                            track.albumName ?? track.artists,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: cs.onSurfaceVariant,
-                              fontSize: 12,
-                              decoration: track.albumName != null
-                                  ? TextDecoration.underline
-                                  : null,
+                  if (detail.isNotEmpty || inLibrary) ...[
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: GestureDetector(
+                            onTap: album.isNotEmpty ? onAlbumTap : null,
+                            child: Text(
+                              detail,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: cs.onSurfaceVariant,
+                                fontSize: 12,
+                                decoration: album.isNotEmpty
+                                    ? TextDecoration.underline
+                                    : null,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      if (inLibrary) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 5, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: cs.primary.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(4),
+                        if (inLibrary) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 5, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: cs.primary.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              t.inLibrary,
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  color: cs.primary,
+                                  fontWeight: FontWeight.w600),
+                            ),
                           ),
-                          child: Text(
-                            t.inLibrary,
-                            style: TextStyle(
-                                fontSize: 10,
-                                color: cs.primary,
-                                fontWeight: FontWeight.w600),
-                          ),
-                        ),
+                        ],
                       ],
-                    ],
-                  ),
+                    ),
+                  ],
                 ],
               ),
             ),
             // Download button
             IconButton(
               onPressed: onDownload,
-              icon: Icon(Icons.download_outlined,
-                  size: 20, color: cs.onSurfaceVariant),
-              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.download_outlined),
+              tooltip: t.download,
             ),
           ],
         ),
@@ -876,95 +770,71 @@ class _PopularTrackRow extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Section header
-// ---------------------------------------------------------------------------
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title});
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-      child: Text(
-        title,
-        style: Theme.of(context)
-            .textTheme
-            .titleLarge
-            ?.copyWith(fontWeight: FontWeight.bold),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Horizontal album scroll
 // ---------------------------------------------------------------------------
 class _AlbumScroll extends StatelessWidget {
-  const _AlbumScroll({required this.albums, required this.onTap});
+  const _AlbumScroll({
+    required this.albums,
+    required this.heroPrefix,
+    required this.onTap,
+  });
   final List<ArtistAlbumCard> albums;
-  final void Function(ArtistAlbumCard) onTap;
 
-  static const double _tileSize = 140;
+  /// One album can be listed in two sections, so its tag needs the section.
+  final String heroPrefix;
+  final void Function(ArtistAlbumCard album, Object heroTag) onTap;
+
+  static const double _tileSize = 152;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final tokens = context.tokens;
 
     return SizedBox(
-      height: _tileSize + 76,
-      child: ListView.builder(
+      height: _tileSize + 10 + MediaQuery.textScalerOf(context).scale(62),
+      child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         itemCount: albums.length,
-        itemBuilder: (ctx, i) {
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, i) {
           final album = albums[i];
-          return GestureDetector(
-            onTap: () => onTap(album),
-            child: Container(
-              width: _tileSize,
-              margin: const EdgeInsets.symmetric(horizontal: 4),
+          final heroTag = '$heroPrefix-$i';
+          return SizedBox(
+            width: _tileSize,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => onTap(album, heroTag),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Stack(
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: SizedBox.square(
-                          dimension: _tileSize,
-                          child: album.coverUrl != null
-                              ? Image.network(
-                                  album.coverUrl!,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (context, e, st) =>
-                                      _AlbumPlaceholder(
-                                          cs: cs, tokens: tokens),
-                                )
-                              : _AlbumPlaceholder(cs: cs, tokens: tokens),
+                      Hero(
+                        tag: heroTag,
+                        child: CoverArt(
+                          url: album.coverUrl,
+                          size: _tileSize,
+                          radius: 16,
                         ),
                       ),
-                      // Type badge for singles/eps
                       if (album.albumType == 'single' ||
                           album.albumType == 'ep')
                         Positioned(
-                          bottom: 6,
-                          left: 6,
+                          bottom: 8,
+                          left: 8,
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 5, vertical: 2),
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.65),
-                              borderRadius: BorderRadius.circular(4),
+                              color: Colors.black.withValues(alpha: 0.7),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               album.albumType.toUpperCase(),
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.5),
+                              style: AppText.badge.copyWith(color: cs.onSurface),
                             ),
                           ),
                         ),
@@ -973,22 +843,27 @@ class _AlbumScroll extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     album.name,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium
-                        ?.copyWith(fontWeight: FontWeight.w500),
+                    style: AppText.body.copyWith(
+                      height: 1.3,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface,
+                    ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    album.totalTracks > 0
-                        ? '${album.year}  ·  ${album.totalTracks} tracks'
-                        : album.year,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodySmall
-                        ?.copyWith(color: cs.onSurfaceVariant),
+                    [
+                      if (album.year.isNotEmpty) album.year,
+                      if (album.totalTracks > 0)
+                        AppLocalizations.of(
+                          context,
+                        ).albumTrackCount(album.totalTracks),
+                    ].join(' · '),
+                    style: AppText.caption.copyWith(
+                      height: 1.3,
+                      color: cs.onSurfaceVariant,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -997,43 +872,6 @@ class _AlbumScroll extends StatelessWidget {
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-class _AlbumPlaceholder extends StatelessWidget {
-  const _AlbumPlaceholder({required this.cs, required this.tokens});
-  final ColorScheme cs;
-  final AppTokens tokens;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        color: tokens.surface3,
-        child: Icon(Icons.album, color: cs.onSurfaceVariant, size: 40),
-      );
-}
-
-// ---------------------------------------------------------------------------
-// Small circle button (for header actions)
-// ---------------------------------------------------------------------------
-class _CircleButton extends StatelessWidget {
-  const _CircleButton({required this.icon, required this.onTap});
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.45),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: Colors.white, size: 20),
       ),
     );
   }

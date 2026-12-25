@@ -36,6 +36,7 @@ Widget _wrap(Locale locale) => ProviderScope(
         locale: locale,
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
+        debugShowCheckedModeBanner: false,
         home: const SearchScreen(),
       ),
     );

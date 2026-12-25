@@ -1600,4 +1600,29 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get whatsNewFixes => 'Sửa lỗi và chạy ổn định hơn.';
+
+  @override
+  String get trackRedownload => 'Tải lại';
+
+  @override
+  String albumMinutes(int count) {
+    return '$count phút';
+  }
+
+  @override
+  String libraryCountSize(int count, String size) {
+    return '$count bài · $size';
+  }
+
+  @override
+  String get feedOpenAlbum => 'Xem album';
+
+  @override
+  String get feedOpenArtist => 'Xem nghệ sĩ';
+
+  @override
+  String get feedOpenPlaylist => 'Xem playlist';
+
+  @override
+  String get loading => 'Đang tải dữ liệu';
 }

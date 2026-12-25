@@ -13,7 +13,11 @@ class BatchReEnrichPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(batchReEnrichProvider);
-    if (state.total == 0) return const SizedBox.shrink();
+    // A scaffold drops its body's bottom padding once it has a bottom bar, so
+    // even an idle panel has to pass on the height of the floating tab bar.
+    if (state.total == 0) {
+      return SizedBox(height: MediaQuery.paddingOf(context).bottom);
+    }
     final t = AppLocalizations.of(context);
     final runner = ref.read(batchReEnrichProvider.notifier);
     return SafeArea(

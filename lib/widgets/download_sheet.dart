@@ -3,6 +3,8 @@ import '../models/installed_extension.dart';
 import '../models/track.dart';
 import '../theme/app_tokens.dart';
 import '../l10n/app_localizations.dart';
+import 'cover_lead.dart';
+import 'cover_page.dart';
 
 /// The result of a user's selection in the download sheet.
 class DownloadChoice {
@@ -93,29 +95,38 @@ Future<DownloadChoice?> showDownloadSheet(
 }) {
   final usable = downloadSourcesFor(batch ?? [track], sources);
   return showModalBottomSheet<DownloadChoice>(
+    useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     // Short viewports (old/low-res phones, DAPs, landscape) must not push the
     // sheet under the status bar.
     useSafeArea: true,
-    builder: (_) => _DownloadSheet(track: track, sources: usable),
+    clipBehavior: Clip.antiAlias,
+    builder: (_) =>
+        DownloadSheet(track: track, batch: batch, sources: usable),
   );
 }
 
 // ---------------------------------------------------------------------------
 // Sheet widget — StatefulWidget for local selection state
 // ---------------------------------------------------------------------------
-class _DownloadSheet extends StatefulWidget {
-  const _DownloadSheet({required this.track, required this.sources});
+class DownloadSheet extends StatefulWidget {
+  const DownloadSheet({
+    super.key,
+    required this.track,
+    this.batch,
+    required this.sources,
+  });
 
   final Track track;
+  final List<Track>? batch;
   final List<InstalledExtension> sources;
 
   @override
-  State<_DownloadSheet> createState() => _DownloadSheetState();
+  State<DownloadSheet> createState() => _DownloadSheetState();
 }
 
-class _DownloadSheetState extends State<_DownloadSheet> {
+class _DownloadSheetState extends State<DownloadSheet> {
   late String? _selectedSourceId;
   late String _selectedQuality;
 
@@ -171,206 +182,216 @@ class _DownloadSheetState extends State<_DownloadSheet> {
     });
   }
 
+  /// The album's name when every song in the batch shares it.
+  String get _title {
+    final batch = widget.batch;
+    final album = widget.track.albumName;
+    return batch != null &&
+            batch.length > 1 &&
+            album != null &&
+            album.isNotEmpty &&
+            batch.every((track) => track.albumName == album)
+        ? album
+        : widget.track.name;
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
     final tokens = context.tokens;
+    final songs = widget.batch?.length ?? 1;
 
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Grab handle
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: cs.outline,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Everything between the handle and the CTA scrolls, so the sheet
-            // still works when the viewport is shorter than its content.
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Track header
-                    Row(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Everything above the button scrolls, so the sheet still works when
+          // the viewport is shorter than its content.
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _header(cs, songs > 1 ? t.albumTrackCount(songs) : null),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Small cover / initial-letter fallback (42px)
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(7),
-                          child: SizedBox(
-                            width: 42,
-                            height: 42,
-                            child: widget.track.coverUrl != null
-                                ? Image.network(
-                                    widget.track.coverUrl!,
-                                    fit: BoxFit.cover,
-                                    errorBuilder:
-                                        (context, error, stackTrace) =>
-                                            _coverFallback(
-                                                widget.track.name, tokens, cs),
-                                  )
-                                : _coverFallback(
-                                    widget.track.name, tokens, cs),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                        _label(t.downloadSheetSource),
+                        if (widget.sources.isEmpty)
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: tokens.warnSoft,
+                              border: Border.all(color: tokens.warnLine),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Text(
+                              t.downloadSheetNoSources,
+                              style: AppText.body.copyWith(color: tokens.warn),
+                            ),
+                          )
+                        else
+                          Wrap(
+                            spacing: 8,
                             children: [
-                              Text(
-                                widget.track.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tt.bodyMedium
-                                    ?.copyWith(color: cs.onSurface),
-                              ),
-                              Text(
-                                widget.track.artists,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tt.bodySmall
-                                    ?.copyWith(color: cs.onSurfaceVariant),
-                              ),
+                              for (final source in widget.sources)
+                                _SourceChip(
+                                  source: source,
+                                  isSelected: _selectedSourceId == source.id,
+                                  onTap: () => _selectSource(source.id),
+                                ),
                             ],
                           ),
-                        ),
+                        const SizedBox(height: 16),
+                        _label(t.downloadSheetQuality),
+                        _qualities(t, cs, tokens),
                       ],
                     ),
-                    const SizedBox(height: 20),
-
-                    // "Nguon" section
-                    Text(
-                      t.downloadSheetSource,
-                      style:
-                          tt.labelMedium?.copyWith(color: cs.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 8),
-                    if (widget.sources.isEmpty)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: tokens.warnSoft,
-                          border: Border.all(color: tokens.warnLine),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          t.downloadSheetNoSources,
-                          style: tt.bodySmall?.copyWith(color: tokens.warn),
-                        ),
-                      )
-                    else
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: widget.sources.map((src) {
-                          final isSelected = _selectedSourceId == src.id;
-                          return _SourceChip(
-                            source: src,
-                            isSelected: isSelected,
-                            onTap: () => _selectSource(src.id),
-                          );
-                        }).toList(),
-                      ),
-                    const SizedBox(height: 20),
-
-                    // "Chat luong" section
-                    Text(
-                      t.downloadSheetQuality,
-                      style:
-                          tt.labelMedium?.copyWith(color: cs.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 4),
-                    RadioGroup<String>(
-                      groupValue: _selectedQuality,
-                      onChanged: (v) {
-                        if (v != null) setState(() => _selectedQuality = v);
-                      },
-                      child: Column(
-                        children:
-                            _qualityOptionsFor(_selectedSourceId).map((opt) {
-                          return RadioListTile<String>(
-                            value: opt.value,
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            title: Text(
-                              _qualityLabel(t, opt),
-                              style:
-                                  tt.bodyMedium?.copyWith(color: cs.onSurface),
-                            ),
-                            subtitle: opt.desc.isEmpty
-                                ? null
-                                : Text(
-                                    opt.desc,
-                                    style: tokens.mono.copyWith(
-                                      fontSize: 11,
-                                      color: cs.onSurfaceVariant,
-                                    ),
-                                  ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-
-            // CTA — pinned below the scroll area so it is always reachable.
-            SizedBox(
+          ),
+          // Pinned below the scroll area so it is always reachable.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: SizedBox(
               width: double.infinity,
-              child: FilledButton(
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 54)),
                 // No download source -> nothing to download from; disable.
                 onPressed: widget.sources.isEmpty
                     ? null
                     : () => Navigator.of(context).pop(
-                          DownloadChoice(
-                            sourceId: _selectedSourceId,
-                            quality: _selectedQuality,
-                          ),
+                        DownloadChoice(
+                          sourceId: _selectedSourceId,
+                          quality: _selectedQuality,
                         ),
-                child: Text(t.downloadCta),
+                      ),
+                icon: const Icon(Icons.download_outlined),
+                label: Text(t.downloadCta),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
-}
 
-Widget _coverFallback(String name, AppTokens tokens, ColorScheme cs) {
-  final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
-  return Container(
-    color: tokens.surface3,
-    child: Center(
-      child: Text(
-        initial,
-        style: TextStyle(
-          color: cs.onSurfaceVariant,
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
+  Widget _header(ColorScheme cs, String? count) {
+    final size = MediaQuery.sizeOf(context);
+    final byWidth = size.width * 0.30;
+    final byHeight = size.height * 0.14;
+    return Stack(
+      children: [
+        CoverLead(
+          url: widget.track.coverUrl,
+          fallbackIcon: Icons.music_note,
+          ground: cs.surfaceContainer,
+          topShade: 0.3,
+          solidBottom: 0,
+          artSpace: byWidth < byHeight ? byWidth : byHeight,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                BigText(_title, style: AppText.pageTitle),
+                const SizedBox(height: 2),
+                Text(
+                  [widget.track.artists, ?count].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.body.copyWith(color: cs.onSurface),
+                ),
+              ],
+            ),
+          ),
         ),
+        // Grab handle
+        Positioned(
+          top: 10,
+          left: 0,
+          right: 0,
+          child: Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: cs.onSurface.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _label(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+    child: Text(
+      text,
+      style: AppText.body.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     ),
   );
+
+  Widget _qualities(AppLocalizations t, ColorScheme cs, AppTokens tokens) =>
+      RadioGroup<String>(
+        groupValue: _selectedQuality,
+        onChanged: (v) {
+          if (v != null) setState(() => _selectedQuality = v);
+        },
+        child: Column(
+          children: [
+            for (final option in _qualityOptionsFor(_selectedSourceId))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: RadioListTile<String>(
+                    value: option.value,
+                    selected: option.value == _selectedQuality,
+                    tileColor: tokens.surface2,
+                    selectedTileColor: tokens.accentSoft,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(
+                        width: 1.5,
+                        color: option.value == _selectedQuality
+                            ? cs.primary
+                            : Colors.transparent,
+                      ),
+                    ),
+                    title: Text(
+                      _qualityLabel(t, option),
+                      style: AppText.title.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                    subtitle: option.desc.isEmpty
+                        ? null
+                        : Text(
+                            option.desc,
+                            style: tokens.mono
+                                .merge(AppText.caption)
+                                .copyWith(color: cs.onSurfaceVariant),
+                          ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
 }
 
 // ---------------------------------------------------------------------------
@@ -391,44 +412,22 @@ class _SourceChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tokens = context.tokens;
-
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? tokens.accentSoft : tokens.surface2,
-          border: Border.all(
-            color: isSelected ? tokens.accentLine : cs.outline,
-          ),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Health dot
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                color: cs.primary,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              source.displayName,
-              style: TextStyle(
-                color: isSelected ? cs.primary : cs.onSurface,
-                fontSize: 13,
-                fontWeight:
-                    isSelected ? FontWeight.w600 : FontWeight.normal,
-              ),
-            ),
-          ],
-        ),
+    return ChoiceChip(
+      label: Text(source.displayName),
+      labelStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
+        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+        color: isSelected ? cs.primary : cs.onSurface,
       ),
+      color: WidgetStatePropertyAll(
+        isSelected ? tokens.accentSoft : tokens.surface2,
+      ),
+      side: BorderSide(
+        width: 1.5,
+        color: isSelected ? cs.primary : Colors.transparent,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      selected: isSelected,
+      onSelected: (_) => onTap(),
     );
   }
 }

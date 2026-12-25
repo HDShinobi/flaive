@@ -5,6 +5,7 @@ import '../l10n/app_localizations.dart';
 import '../providers/extensions_provider.dart';
 import '../providers/library_provider.dart';
 import '../util/lyrics_parser.dart';
+import '../theme/app_tokens.dart';
 
 /// Static lyrics viewer for a downloaded track. Fetches LRC via the backend
 /// (embedded first, then online) and renders it as a scrollable list. There
@@ -72,7 +73,7 @@ class _LyricsScreenState extends ConsumerState<LyricsScreen> {
               ? parsed.lines.map((l) => l.text).toList()
               : parsed.plainText.split('\n');
           return ListView.builder(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + context.bottomInset),
             itemCount: lines.length,
             itemBuilder: (_, i) => Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),

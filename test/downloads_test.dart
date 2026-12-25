@@ -78,8 +78,8 @@ void main() {
       await tester.pumpWidget(buildQueue(entries: [downloading]));
       await tester.pumpAndSettle();
 
-      // QueueItem uses a brand card with a cancel icon for 'downloading' state.
-      expect(find.byIcon(Icons.cancel_outlined), findsOneWidget);
+      // The running download leads the page, with its cancel button on the cover.
+      expect(find.widgetWithIcon(IconButton, Icons.close), findsOneWidget);
       expect(find.textContaining('MB'), findsWidgets);
     });
 

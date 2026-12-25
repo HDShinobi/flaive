@@ -1632,4 +1632,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get whatsNewFixes => 'Bug fixes and better stability.';
+
+  @override
+  String get trackRedownload => 'Download again';
+
+  @override
+  String albumMinutes(int count) {
+    return '$count min';
+  }
+
+  @override
+  String libraryCountSize(int count, String size) {
+    return '$count tracks · $size';
+  }
+
+  @override
+  String get feedOpenAlbum => 'Open album';
+
+  @override
+  String get feedOpenArtist => 'Open artist';
+
+  @override
+  String get feedOpenPlaylist => 'Open playlist';
+
+  @override
+  String get loading => 'Loading';
 }

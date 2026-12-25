@@ -59,6 +59,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     id: args.id,
                     name: args.name,
                     coverUrl: args.coverUrl,
+                    heroTag: args.heroTag,
                   );
                 },
               ),
@@ -95,6 +96,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                   return LibraryAlbumScreen(
                     artistName: args.artistName,
                     albumName: args.albumName,
+                    heroTag: args.heroTag,
                   );
                 },
               ),

@@ -13,6 +13,7 @@ Future<Map<String, String>?> showEditMetadataSheet(
   LibraryEntry entry,
 ) {
   return showModalBottomSheet<Map<String, String>>(
+    useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     showDragHandle: true,

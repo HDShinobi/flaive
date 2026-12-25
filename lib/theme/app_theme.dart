@@ -84,9 +84,17 @@ ThemeData appTheme() {
       style: FilledButton.styleFrom(
         backgroundColor: kAccent,
         foregroundColor: _accentInk,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        ),
+        shape: const StadiumBorder(),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        shape: const StadiumBorder(),
+        side: BorderSide.none,
+        backgroundColor: const Color(0xFF1C1F23),
+        foregroundColor: _text,
+        selectedBackgroundColor: _text,
+        selectedForegroundColor: kGround,
       ),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
@@ -117,10 +125,40 @@ ThemeData appTheme() {
     appBarTheme: AppBarTheme(
       // Flat header like the boards: no green surface tint when content scrolls under.
       scrolledUnderElevation: 0,
+      backgroundColor: kGround,
       // Raw textTheme has no geometry yet (sizes are added at Theme.of), so set 22 here.
       titleTextStyle: base.textTheme.titleLarge!.copyWith(
         fontSize: 22,
         fontWeight: FontWeight.w600,
+      ),
+    ),
+    // Floats like the bottom bars; the default is a white strip edge to edge.
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: base.colorScheme.surfaceContainerHighest,
+      contentTextStyle: base.textTheme.bodyMedium!.copyWith(
+        fontSize: AppText.body.fontSize,
+        color: _text,
+      ),
+      actionTextColor: kAccent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+    ),
+    chipTheme: ChipThemeData(
+      shape: const StadiumBorder(),
+      side: BorderSide.none,
+      showCheckmark: false,
+      color: WidgetStateProperty.resolveWith(
+        (s) =>
+            s.contains(WidgetState.selected) ? _text : const Color(0xFF1C1F23),
+      ),
+      // Built from the theme's own style so chips keep the platform font.
+      labelStyle: base.textTheme.bodyMedium!.copyWith(
+        fontSize: AppText.body.fontSize,
+        fontWeight: FontWeight.w500,
+        color: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? kGround : _text,
+        ),
       ),
     ),
   );

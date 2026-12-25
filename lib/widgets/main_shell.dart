@@ -20,7 +20,10 @@ import '../utils/extension_auth_launcher.dart';
 import '../utils/extension_verification_coordinator.dart';
 import '../vendor/spotiflac/share_intent_service.dart';
 import '../utils/import_link.dart';
+import 'cover_art.dart';
+import 'floating_nav_bar.dart';
 import 'update_dialog.dart';
+import 'wave_progress.dart';
 import 'whats_new_sheet.dart';
 
 class MainShell extends ConsumerStatefulWidget {
@@ -236,20 +239,24 @@ class _MainShellState extends ConsumerState<MainShell> {
         },
         child: widget.shell,
       ),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
+      // Pages run behind the floating bar; the scaffold hands them its height as
+      // bottom padding, which each scroll view must keep clear.
+      extendBody: true,
+      bottomNavigationBar: FloatingBars(
         children: [
-          _DownloadBar(onTap: () => widget.shell.goBranch(2)),
-          NavigationBar(
+          // The Queue page already leads with the running download.
+          if (widget.shell.currentIndex != 2)
+            _DownloadBar(onTap: () => widget.shell.goBranch(2)),
+          FloatingNavBar(
             selectedIndex: widget.shell.currentIndex,
-            onDestinationSelected: (i) =>
+            onSelected: (i) =>
                 widget.shell.goBranch(i, initialLocation: i == widget.shell.currentIndex),
-            destinations: [
-              NavigationDestination(icon: const Icon(Icons.search), label: t.tabSearch),
-              NavigationDestination(icon: const Icon(Icons.library_music_outlined), label: t.tabLibrary),
-              NavigationDestination(icon: const Icon(Icons.download_outlined), label: t.tabQueue),
-              NavigationDestination(icon: const Icon(Icons.wifi_tethering), label: t.tabServer),
-              NavigationDestination(icon: const Icon(Icons.settings_outlined), label: t.tabSettings),
+            items: [
+              (icon: Icons.search, label: t.tabSearch),
+              (icon: Icons.library_music_outlined, label: t.tabLibrary),
+              (icon: Icons.download_outlined, label: t.tabQueue),
+              (icon: Icons.wifi_tethering, label: t.tabServer),
+              (icon: Icons.settings_outlined, label: t.tabSettings),
             ],
           ),
         ],
@@ -281,61 +288,63 @@ class _DownloadBar extends ConsumerWidget {
     final progress = current.progress.clamp(0.0, 1.0);
     final isDownloading = current.status == 'downloading';
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        color: cs.surfaceContainerLow,
-        child: Stack(
-          children: [
-            // progress fill
-            if (progress > 0)
-              FractionallySizedBox(
-                widthFactor: progress,
-                child: Container(color: tokens.accentSoft),
-              ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: isDownloading
-                        ? CircularProgressIndicator(
-                            strokeWidth: 1.5,
-                            value: progress > 0 ? progress : null,
-                            color: cs.primary,
-                          )
-                        : Icon(Icons.schedule,
-                            size: 14, color: cs.onSurfaceVariant),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.sm),
+      child: Material(
+        color: tokens.surface2,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: tokens.lineSoft),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
+            child: Row(
+              children: [
+                CoverArt(
+                  url: current.track.coverUrl,
+                  size: 40,
+                  radius: 12,
+                  fallbackIcon: Icons.music_note,
+                ),
+                const SizedBox(width: AppSpace.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        current.track.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.body.copyWith(
+                          color: cs.onSurface,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpace.xs),
+                      WaveProgress(
+                        height: 12,
+                        value: isDownloading && progress == 0 ? null : progress,
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      current.track.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: cs.onSurface,
-                            fontWeight: FontWeight.w500,
-                          ),
-                    ),
+                ),
+                if (queued > 0) ...[
+                  const SizedBox(width: AppSpace.md),
+                  Text(
+                    '+$queued',
+                    style: tokens.mono
+                        .merge(AppText.caption)
+                        .copyWith(color: cs.onSurfaceVariant),
                   ),
-                  if (queued > 0) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      '+$queued',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: cs.onSurfaceVariant,
-                          ),
-                    ),
-                  ],
-                  const SizedBox(width: 6),
-                  Icon(Icons.chevron_right, size: 16, color: tokens.muted2),
                 ],
-              ),
+                const SizedBox(width: AppSpace.xs),
+                Icon(Icons.chevron_right, size: 18, color: tokens.muted2),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

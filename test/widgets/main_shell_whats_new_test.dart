@@ -89,7 +89,7 @@ void main() {
     await _pumpApp(tester);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(key); // Prove dismissal writes the version again.
-    await tester.tap(find.text('Cài đặt'));
+    await tester.tap(find.byTooltip('Cài đặt'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       title,

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +6,7 @@ import '../providers/audio_quality_provider.dart';
 import '../providers/library_provider.dart';
 import '../services/download_paths.dart';
 import '../theme/app_tokens.dart';
+import 'cover_art.dart';
 
 /// A branded list-row widget for a single library track entry.
 class LibraryTrackTile extends ConsumerWidget {
@@ -18,6 +17,7 @@ class LibraryTrackTile extends ConsumerWidget {
     this.onLongPress,
     this.selected,
     this.onSelected,
+    this.inAlbum = false,
   });
 
   final LibraryEntry entry;
@@ -25,6 +25,10 @@ class LibraryTrackTile extends ConsumerWidget {
   final VoidCallback? onLongPress;
   final bool? selected;
   final ValueChanged<bool?>? onSelected;
+
+  /// On an album's own page the track number takes the place of the cover, and
+  /// the artist and album, already in the header, are left out.
+  final bool inAlbum;
 
   String get _displayName {
     if (entry.title != null && entry.title!.isNotEmpty) return entry.title!;
@@ -55,7 +59,24 @@ class LibraryTrackTile extends ConsumerWidget {
         children: [
           if (selected != null)
             Checkbox(value: selected, onChanged: onSelected),
-          _CoverArt(entry: entry, tokens: tokens, cs: cs),
+          if (inAlbum)
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 28),
+              child: Text(
+                entry.trackNumber?.toString() ?? '',
+                textAlign: TextAlign.center,
+                style: tokens.mono
+                    .merge(AppText.body)
+                    .copyWith(color: cs.onSurfaceVariant),
+              ),
+            )
+          else
+            CoverArt(
+              path: entry.coverPath,
+              size: 52,
+              radius: 12,
+              fallbackIcon: Icons.music_note,
+            ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -66,9 +87,12 @@ class LibraryTrackTile extends ConsumerWidget {
                   _displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tt.bodyMedium?.copyWith(color: cs.onSurface),
+                  style: AppText.title.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurface,
+                  ),
                 ),
-                if (subtitle.isNotEmpty) ...[
+                if (subtitle.isNotEmpty && !inAlbum) ...[
                   const SizedBox(height: 1),
                   Text(
                     subtitle,
@@ -82,7 +106,7 @@ class LibraryTrackTile extends ConsumerWidget {
                     ),
                   ),
                 ],
-                const SizedBox(height: 2),
+                const SizedBox(height: 4),
                 Row(
                   children: [
                     _QualityBadge(
@@ -126,51 +150,6 @@ class LibraryTrackTile extends ConsumerWidget {
     }
     return row;
   }
-}
-
-// ---------------------------------------------------------------------------
-// Cover art — local file extracted by Go scanner, fallback to placeholder
-// ---------------------------------------------------------------------------
-class _CoverArt extends StatelessWidget {
-  const _CoverArt({
-    required this.entry,
-    required this.tokens,
-    required this.cs,
-  });
-
-  final LibraryEntry entry;
-  final AppTokens tokens;
-  final ColorScheme cs;
-
-  @override
-  Widget build(BuildContext context) {
-    final coverPath = entry.coverPath;
-    return Container(
-      width: 52,
-      height: 52,
-      foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: tokens.lineSoft),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: coverPath != null
-            ? Image.file(
-                File(coverPath),
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => _placeholder(),
-              )
-            : _placeholder(),
-      ),
-    );
-  }
-
-  Widget _placeholder() => Container(
-    color: tokens.surface3,
-    child: Center(
-      child: Icon(Icons.music_note, size: 22, color: cs.onSurfaceVariant),
-    ),
-  );
 }
 
 // ---------------------------------------------------------------------------

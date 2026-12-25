@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 /// Pure formatter for download progress display lines.
 ///
 /// Builds segments joined by ' · ', including a segment ONLY when its data is
@@ -11,21 +13,20 @@ String formatProgressLine({
   double? speedBytesPerSec,
   Duration? eta,
   double? progress,
+  String locale = 'en',
 }) {
-  const mb = 1024.0 * 1024.0;
-  final doneMb = doneBytes / mb;
+  String mb(num bytes) => formatMegabytes(bytes, locale);
 
   final segments = <String>[];
 
   // First segment: done MB (and total MB if available and non-zero)
   if (totalBytes != null && totalBytes > 0) {
-    final totalMb = totalBytes / mb;
-    segments.add('${doneMb.toStringAsFixed(1)} MB / ${totalMb.toStringAsFixed(1)} MB');
+    segments.add('${mb(doneBytes)} MB / ${mb(totalBytes)} MB');
     final pct = ((doneBytes / totalBytes) * 100).round();
     segments.add('$pct%');
   } else {
     if (doneBytes > 0) {
-      segments.add('${doneMb.toStringAsFixed(1)} MB');
+      segments.add('${mb(doneBytes)} MB');
     }
     if (progress != null && progress >= 0) {
       final pct = (progress * 100).round();
@@ -35,8 +36,7 @@ String formatProgressLine({
 
   // Speed segment
   if (speedBytesPerSec != null && speedBytesPerSec > 0) {
-    final speedMb = speedBytesPerSec / mb;
-    segments.add('${speedMb.toStringAsFixed(1)} MB/s');
+    segments.add('${mb(speedBytesPerSec)} MB/s');
   }
 
   // ETA segment
@@ -48,3 +48,10 @@ String formatProgressLine({
 
   return segments.isEmpty ? '0%' : segments.join(' · ');
 }
+
+/// [bytes] in megabytes with one decimal, written the way [locale] does.
+String formatMegabytes(num bytes, String locale) =>
+    NumberFormat.decimalPatternDigits(
+      locale: locale,
+      decimalDigits: 1,
+    ).format(bytes / (1024 * 1024));

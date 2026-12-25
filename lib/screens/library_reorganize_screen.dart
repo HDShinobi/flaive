@@ -176,6 +176,7 @@ class _LibraryReorganizeState extends ConsumerState<LibraryReorganizeScreen> {
                     ),
                   Expanded(
                     child: ListView.builder(
+                      padding: EdgeInsets.zero,
                       itemCount: plan.items.length,
                       itemBuilder: (context, index) {
                         final item = plan.items[index];

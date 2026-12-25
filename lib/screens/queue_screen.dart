@@ -13,6 +13,7 @@ import '../providers/downloads_provider.dart';
 import '../providers/extensions_provider.dart';
 import '../util/queue_view.dart';
 import '../widgets/queue_item.dart';
+import '../widgets/queue_lead.dart';
 import '../utils/import_link.dart';
 
 class QueueScreen extends ConsumerWidget {
@@ -50,8 +51,7 @@ class QueueScreen extends ConsumerWidget {
                 height: 96,
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
-                  border: Border.all(color: context.tokens.lineSoft),
+                  borderRadius: BorderRadius.circular(28),
                 ),
                 alignment: Alignment.center,
                 child: BrandMark(size: 56, color: context.tokens.muted2),
@@ -59,7 +59,7 @@ class QueueScreen extends ConsumerWidget {
               const SizedBox(height: AppSpace.xl),
               Text(
                 t.queueEmptyTitle,
-                style: AppText.section,
+                style: AppText.heading,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpace.sm),
@@ -81,10 +81,26 @@ class QueueScreen extends ConsumerWidget {
         ),
       );
     } else {
+      // The running download comes first, large, wherever it sits in the queue.
+      final lead = entries
+          .where(
+            (e) => switch (resolveQueueState(e.status)) {
+              QueueItemState.downloading || QueueItemState.finalizing => true,
+              _ => false,
+            },
+          )
+          .firstOrNull;
+      final rows = [
+        for (final e in entries)
+          if (e.itemId != lead?.itemId) e,
+      ];
       body = ListView.builder(
-        itemCount: entries.length,
+        itemCount: rows.length + (lead == null ? 0 : 1),
         itemBuilder: (context, index) {
-          final e = entries[index];
+          if (lead != null && index == 0) {
+            return QueueLead(view: _viewOf(lead, t, sourceNames));
+          }
+          final e = rows[lead == null ? index : index - 1];
           return QueueItem(view: _viewOf(e, t, sourceNames));
         },
       );

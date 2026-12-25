@@ -85,7 +85,12 @@ class _ServerBody extends ConsumerWidget {
 
     final cs = Theme.of(context).colorScheme;
     return ListView(
-      padding: const EdgeInsets.all(AppSpace.page),
+      padding: EdgeInsets.fromLTRB(
+        AppSpace.page,
+        AppSpace.page,
+        AppSpace.page,
+        AppSpace.page + context.bottomInset,
+      ),
       children: [
         Container(
           decoration: BoxDecoration(
@@ -116,7 +121,7 @@ class _ServerBody extends ConsumerWidget {
                           running ? t.serverRunning : t.serverStopped,
                           style: AppText.section,
                         ),
-                        if (status.name != null) ...[
+                        if (status.name?.isNotEmpty ?? false) ...[
                           const SizedBox(height: AppSpace.xs),
                           Text(
                             status.name!,
