@@ -97,6 +97,24 @@ void main() {
       expect(out, endsWith('.mp4'));
     });
 
+    test('ignores a container or ending the source made up', () async {
+      final path = await _tempFile('track.m4a');
+      var args = <String>[];
+      ContainerRemuxService.execRunner = (a) async {
+        args = a;
+        await File(a.last).writeAsString('bytes');
+        return true;
+      };
+      final result = _encryptedResult(path, outputExtension: '/../../x.sh');
+      (result['decryption'] as Map)['input_format'] = 'concat';
+
+      final out = await ContainerRemuxService.finalizeDownload(result);
+
+      expect(out, path.replaceAll('.m4a', '.flac'));
+      expect(args, containsAllInOrder(['-f', 'mov', '-i', path]));
+      expect(args, containsAllInOrder(['-protocol_whitelist', 'file', '-i']));
+    });
+
     test('does nothing when there is no key — an ordinary AAC download',
         () async {
       final path = await _tempFile('track.m4a');

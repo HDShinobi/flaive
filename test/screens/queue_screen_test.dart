@@ -26,6 +26,10 @@ class _FailedQueue extends DownloadQueueController {
       ('length', 2, 'not_found',
           'All providers failed. qobuz reported Audio duration mismatch: '
           'expected 200s, received 30s'),
+      ('busy', 1, 'server_busy', 'SERVER_BUSY'),
+      ('clock', 1, 'clock_skew', 'CLOCK_SKEW'),
+      ('limited', 1, 'rate_limited', 'GATEWAY_RATE_LIMITED'),
+      ('pending', 1, 'transfer_pending', 'TRANSFER_PENDING'),
     ])
       DownloadEntry(
         track: Track(id: id, name: 'Song $id', artists: 'Artist'),
@@ -88,6 +92,33 @@ void main() {
     expect(find.textContaining('Not found on 3 sources'), findsOneWidget);
     expect(find.textContaining('Connection failed · Tried Qobuz Studio'), findsOneWidget);
     expect(find.textContaining('expected 200s, received 30s · Tried 2 sources'), findsOneWidget);
+  });
+
+  testWidgets('failed rows put the server\'s refusals into words', (tester) async {
+    tester.view.physicalSize = const Size(1080, 6000);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downloadQueueProvider.overrideWith(_FailedQueue.new),
+          downloadsProvider.overrideWith((ref) => Stream.value([])),
+          extensionsProvider.overrideWith(_Sources.new),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: QueueScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('server is busy'), findsOneWidget);
+    expect(find.textContaining('date and time'), findsOneWidget);
+    expect(find.textContaining('Too many requests'), findsOneWidget);
+    expect(find.textContaining('still preparing'), findsOneWidget);
+    for (final code in ['SERVER_BUSY', 'CLOCK_SKEW', 'RATE_LIMITED', 'TRANSFER_PENDING']) {
+      expect(find.textContaining(code), findsNothing, reason: code);
+    }
   });
 
   testWidgets('Archive.org rows explain stream-only songs and show the saved format', (tester) async {

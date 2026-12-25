@@ -26,6 +26,55 @@ void main() {
     });
   });
 
+  group('isRateLimitError and numbers inside names', () {
+    test('does not read a track id as a status', () {
+      expect(isRateLimitError('Track 1429: not found'), isFalse);
+      expect(isRateLimitError('no match for 88429 for this album'), isFalse);
+      expect(isRateLimitError('got 429 for /media'), isTrue);
+      expect(isRateLimitError('429: slow down'), isTrue);
+    });
+  });
+
+  group('shouldRetryRateLimit', () {
+    test('retries an ordinary rate limit, by type or by text', () {
+      expect(shouldRetryRateLimit(errorType: 'rate_limit', error: 'slow down'),
+          isTrue);
+      expect(shouldRetryRateLimit(errorType: null, error: 'HTTP 429'), isTrue);
+      expect(shouldRetryRateLimit(errorType: 'network', error: 'timeout'),
+          isFalse);
+    });
+
+    test('leaves alone what the engine already retried itself', () {
+      for (final type in [
+        'rate_limited',
+        'server_busy',
+        'clock_skew',
+        'transfer_pending',
+        'verification_required',
+      ]) {
+        expect(
+          shouldRetryRateLimit(
+              errorType: type, error: 'GATEWAY_RATE_LIMITED HTTP 429'),
+          isFalse,
+          reason: type,
+        );
+      }
+    });
+
+    test('does not retry early when the server asks for over five minutes', () {
+      expect(
+        shouldRetryRateLimit(
+            errorType: 'rate_limit', error: 'HTTP 429 retry-after: 301'),
+        isFalse,
+      );
+      expect(
+        shouldRetryRateLimit(
+            errorType: 'rate_limit', error: 'HTTP 429 retry-after: 300'),
+        isTrue,
+      );
+    });
+  });
+
   group('foldRetryAfterSeconds', () {
     test('appends a retry-after token the backoff parser can read', () {
       final folded = foldRetryAfterSeconds('HTTP 429', 120);

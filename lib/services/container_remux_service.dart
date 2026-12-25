@@ -52,6 +52,11 @@ class ContainerRemuxService {
     return lower.endsWith('.m4a') || lower.endsWith('.mp4');
   }
 
+  static const _outputEndings = {
+    '.flac', '.m4a', '.mp4', '.mp3', '.opus', '.ogg', //
+    '.aac', '.ac3', '.eac3', '.wav',
+  };
+
   /// Returns the finished audio path, or null when nothing changed — a normal
   /// AAC/ALAC download is a good file that simply needs no work, and a
   /// half-processed one would be worse than none.
@@ -78,25 +83,24 @@ class ContainerRemuxService {
     var ext = (info?['output_extension'] ?? result['output_extension'] ?? '')
         .toString()
         .trim();
-    if (ext.isEmpty) ext = '.flac';
+    ext = ext.toLowerCase();
     if (!ext.startsWith('.')) ext = '.$ext';
+    // It becomes part of a path, so only known audio endings count.
+    if (!_outputEndings.contains(ext)) ext = '.flac';
 
     final out = '${path.substring(0, path.lastIndexOf('.'))}$ext';
     if (out == path) return null;
     final outFile = File(out);
     if (await outFile.exists()) await outFile.delete();
 
-    final demuxer =
-        (info?['input_format'] ?? '').toString().trim().isEmpty
-            ? 'mov'
-            : (info!['input_format'] as String).trim();
-
     final ok = await execRunner([
       '-y',
+      '-protocol_whitelist',
+      'file',
       '-decryption_key',
       key,
       '-f',
-      demuxer,
+      'mov',
       '-i',
       path,
       '-map',

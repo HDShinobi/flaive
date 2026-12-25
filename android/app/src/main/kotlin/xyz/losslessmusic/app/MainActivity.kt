@@ -149,18 +149,23 @@ class MainActivity : FlutterActivity() {
             return
         }
         intent.data = null
-        bridgeExecutor.execute {
-            try {
-                val extensionId = Engines.current.completeSessionGrant(callbackState, grant)
-                mainHandler.post { notifySessionGrantCompleted(extensionId, true) }
-            } catch (e: SessionGrantFailure) {
-                android.util.Log.w("MainActivity", "session-grant exchange failed: ${e.message}")
-                val id = e.extensionId
-                if (!id.isNullOrEmpty()) mainHandler.post { notifySessionGrantCompleted(id, false) }
-            } catch (e: Exception) {
-                android.util.Log.w("MainActivity", "session-grant exchange failed: ${e.message}")
-            }
+        bridgeExecutor.execute { finishSessionGrant(callbackState, grant) }
+    }
+
+    /** Blocks on the exchange, tells Dart, and returns whether it worked. */
+    private fun finishSessionGrant(callbackState: String, grant: String): Boolean {
+        try {
+            val extensionId = Engines.current.completeSessionGrant(callbackState, grant)
+            mainHandler.post { notifySessionGrantCompleted(extensionId, true) }
+            return true
+        } catch (e: SessionGrantFailure) {
+            android.util.Log.w("MainActivity", "session-grant exchange failed: ${e.message}")
+            val id = e.extensionId
+            if (!id.isNullOrEmpty()) mainHandler.post { notifySessionGrantCompleted(id, false) }
+        } catch (e: Exception) {
+            android.util.Log.w("MainActivity", "session-grant exchange failed: ${e.message}")
         }
+        return false
     }
 
     private fun notifySessionGrantCompleted(extensionId: String, success: Boolean) {
@@ -387,6 +392,10 @@ class MainActivity : FlutterActivity() {
         )
         "getExtensionPendingAuth" -> true to Engines.current.getExtensionPendingAuth(
             call.argument<String>("extensionId")!!
+        )
+        "completeSessionGrant" -> true to finishSessionGrant(
+            call.argument<String>("state")!!,
+            call.argument<String>("grant")!!,
         )
         "startNativeDownloadWorker" -> {
             DownloadForegroundService.startQueue(

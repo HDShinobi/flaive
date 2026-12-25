@@ -1016,6 +1016,30 @@ abstract class AppLocalizations {
   /// **'Skipped {count} already queued'**
   String batchSkippedQueued(int count);
 
+  /// No description provided for @queueServerBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'The server is busy. Try again shortly.'**
+  String get queueServerBusy;
+
+  /// No description provided for @queueClockSkew.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the date and time on your phone, then try again.'**
+  String get queueClockSkew;
+
+  /// No description provided for @queueRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests. Try again later.'**
+  String get queueRateLimited;
+
+  /// No description provided for @queueTransferPending.
+  ///
+  /// In en, this message translates to:
+  /// **'The server is still preparing this song. Try again shortly.'**
+  String get queueTransferPending;
+
   /// No description provided for @queueNotFoundOnProvider.
   ///
   /// In en, this message translates to:
@@ -1427,7 +1451,7 @@ abstract class AppLocalizations {
   /// Body of the verification help dialog while waiting for the grant to complete
   ///
   /// In en, this message translates to:
-  /// **'Finish the verification in your browser, then come back and try downloading again. If the page didn\'t open, use the link below.'**
+  /// **'Finish the verification in your browser. If it says Verified but doesn\'t return here, tap Copy link on that page and paste it here. If the page didn\'t open, use the link below.'**
   String get extensionVerificationHelpMessageWaiting;
 
   /// Verification help dialog action that copies the challenge URL
@@ -1435,6 +1459,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copy link'**
   String get extensionVerificationCopyLink;
+
+  /// Verification help dialog action that finishes verification from the return link copied in the browser
+  ///
+  /// In en, this message translates to:
+  /// **'Paste return link'**
+  String get extensionVerificationPasteLink;
+
+  /// Shown in the verification help dialog when the clipboard holds something else
+  ///
+  /// In en, this message translates to:
+  /// **'No return link on the clipboard. Tap Copy link on the verification page, then paste again.'**
+  String get extensionVerificationNoReturnLink;
 
   /// Verification help dialog action that retries launching the challenge URL
   ///

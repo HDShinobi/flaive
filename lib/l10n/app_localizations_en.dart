@@ -492,6 +492,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get queueServerBusy => 'The server is busy. Try again shortly.';
+
+  @override
+  String get queueClockSkew =>
+      'Check the date and time on your phone, then try again.';
+
+  @override
+  String get queueRateLimited => 'Too many requests. Try again later.';
+
+  @override
+  String get queueTransferPending =>
+      'The server is still preparing this song. Try again shortly.';
+
+  @override
   String queueNotFoundOnProvider(String provider) {
     return 'Not found on $provider';
   }
@@ -738,10 +752,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get extensionVerificationHelpMessageWaiting =>
-      'Finish the verification in your browser, then come back and try downloading again. If the page didn\'t open, use the link below.';
+      'Finish the verification in your browser. If it says Verified but doesn\'t return here, tap Copy link on that page and paste it here. If the page didn\'t open, use the link below.';
 
   @override
   String get extensionVerificationCopyLink => 'Copy link';
+
+  @override
+  String get extensionVerificationPasteLink => 'Paste return link';
+
+  @override
+  String get extensionVerificationNoReturnLink =>
+      'No return link on the clipboard. Tap Copy link on the verification page, then paste again.';
 
   @override
   String get extensionVerificationOpenBrowser => 'Open in browser';

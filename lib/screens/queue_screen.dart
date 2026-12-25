@@ -145,6 +145,15 @@ class QueueScreen extends ConsumerWidget {
       ? null
       : RegExp(r'\.([A-Za-z0-9]{2,5})$').firstMatch(path)?.group(1)?.toUpperCase();
 
+  /// The engine reports these as bare codes.
+  String? _serverRefusal(AppLocalizations t, String? type) => switch (type) {
+        'server_busy' => t.queueServerBusy,
+        'clock_skew' => t.queueClockSkew,
+        'rate_limited' => t.queueRateLimited,
+        'transfer_pending' => t.queueTransferPending,
+        _ => null,
+      };
+
   QueueItemView _viewOf(
     DownloadEntry e,
     AppLocalizations t,
@@ -157,7 +166,7 @@ class QueueScreen extends ConsumerWidget {
         (e.resolvedService ?? e.service) == kArchiveExtensionId;
     var error = imported
         ? importErrorText(t, e.errorType) ?? e.error
-        : e.error;
+        : _serverRefusal(t, e.errorType) ?? e.error;
     final streamOnly =
         fromArchive && (error?.contains('allows streaming only') ?? false);
     if (streamOnly) {

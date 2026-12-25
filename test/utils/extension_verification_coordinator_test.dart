@@ -2,6 +2,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lossless_music_download/models/track.dart';
 import 'package:lossless_music_download/providers/download_queue_provider.dart';
+import 'package:lossless_music_download/utils/extension_auth_launcher.dart';
 import 'package:lossless_music_download/utils/extension_verification_coordinator.dart';
 
 const _track = Track(id: 'trk-1', name: 'Song', artists: 'Artist');
@@ -12,6 +13,7 @@ DownloadEntry _entry({
   String? service = 'amazon',
   String? verificationService,
   String? error = 'Download failed: VERIFY_REQUIRED at signedJSON',
+  String? errorType,
   Track track = _track,
 }) {
   return DownloadEntry(
@@ -22,6 +24,7 @@ DownloadEntry _entry({
     bytesReceived: 0,
     service: service,
     error: error,
+    errorType: errorType,
     verificationService: verificationService,
   );
 }
@@ -30,12 +33,18 @@ class _Recorder {
   final opened = <String>[];
   final retried = <String>[];
   bool openResult = true;
+  bool alreadyVerified = false;
+  String? owner;
 
   late final ExtensionVerificationCoordinator coordinator =
       ExtensionVerificationCoordinator(
     openVerification: (id) async {
       opened.add(id);
-      return openResult;
+      return VerificationOpening(
+        opened: openResult,
+        alreadyVerified: alreadyVerified,
+        owner: owner,
+      );
     },
     retryItem: retried.add,
   );
@@ -70,6 +79,36 @@ void main() {
       );
       await Future<void>.delayed(Duration.zero);
       expect(r.opened, isEmpty);
+    });
+
+    test('opens no browser for a failure typed as something else', () async {
+      final r = _Recorder();
+      r.coordinator.onQueueChanged(const [], [
+        _entry(errorType: 'rate_limited', error: 'HTTP 401 GATEWAY_RATE_LIMITED'),
+      ]);
+      await Future<void>.delayed(Duration.zero);
+      expect(r.opened, isEmpty);
+    });
+
+    test('retries at once when the source turns out to be verified', () async {
+      final r = _Recorder()
+        ..openResult = false
+        ..alreadyVerified = true;
+      final failed = _entry(verificationService: 'qobuz-web');
+      r.coordinator.onQueueChanged(const [], [failed]);
+      await Future<void>.delayed(Duration.zero);
+      expect(r.retried, ['dl_1']);
+    });
+
+    test('a grant for the source that owns the page frees the ones waiting',
+        () async {
+      final r = _Recorder()..owner = 'tidal-web';
+      final failed = _entry(verificationService: 'qobuz-web');
+      r.coordinator.onQueueChanged(const [], [failed]);
+      await Future<void>.delayed(Duration.zero);
+
+      r.coordinator.onGrantCompleted('tidal-web', true, [failed]);
+      expect(r.retried, ['dl_1']);
     });
 
     test('does not reopen while a challenge for the same extension is pending',

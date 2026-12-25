@@ -11,6 +11,10 @@ object PostDownload {
     const val INSTRUMENTAL = "[instrumental:true]"
     const val PREFLIGHT_PREFIX = "Could not start verification for"
 
+    /** The server answered and asked for patience; opening a browser cannot help. */
+    private val SERVER_REFUSALS =
+        setOf("rate_limited", "rate_limit", "server_busy", "clock_skew", "transfer_pending")
+
     fun apply(core: RustCore, request: JSONObject, result: String, log: (String) -> Unit): String {
         val r = try { JSONObject(result) } catch (e: Exception) { return result }
         if (!r.optBoolean("success", false)) return reclassify(r, result)
@@ -23,6 +27,7 @@ object PostDownload {
     private fun reclassify(r: JSONObject, original: String): String {
         val error = r.optString("error", "")
         if (!error.startsWith(PREFLIGHT_PREFIX)) return original
+        if (r.optString("error_type", "") in SERVER_REFUSALS) return original
         val providerStart = "$PREFLIGHT_PREFIX "
         val separator = if (error.startsWith(providerStart)) error.indexOf(": ", providerStart.length) else -1
         val message = if (separator >= 0) {

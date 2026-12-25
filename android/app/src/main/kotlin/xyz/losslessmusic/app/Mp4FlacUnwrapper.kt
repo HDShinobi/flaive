@@ -31,6 +31,10 @@ object Mp4FlacUnwrapper {
         "mp4_decryption_key", "ffmpeg.mp4_decryption_key",
     )
 
+    private val OUTPUT_ENDINGS = setOf(
+        ".flac", ".m4a", ".mp4", ".mp3", ".opus", ".ogg", ".aac", ".ac3", ".eac3", ".wav",
+    )
+
     fun looksLikeMp4Container(path: String): Boolean {
         if (path.startsWith("content://") || path.startsWith("/proc/self/fd/")) return false
         val lower = path.lowercase()
@@ -71,21 +75,12 @@ object Mp4FlacUnwrapper {
 
         // The extension picks the container the decrypted stream can legally live
         // in (.flac for FLAC; .mp4 for eac3/ac4/opus, which the flac muxer rejects).
-        val ext = (info?.optString("output_extension") ?: result.optString("output_extension", ""))
-            .trim()
-            .ifEmpty { ".flac" }
-            .let { if (it.startsWith(".")) it else ".$it" }
+        val ext = outputEnding(info?.optString("output_extension") ?: result.optString("output_extension", ""))
         val out = File(path.substringBeforeLast('.') + ext)
         if (out.absolutePath == path) return null
         if (out.exists()) out.delete()
 
-        val demuxer = (info?.optString("input_format") ?: "").trim().ifEmpty { "mov" }
-        val ok = runFfmpeg(
-            arrayOf(
-                "-y", "-decryption_key", key, "-f", demuxer, "-i", path,
-                "-map", "0:a:0", "-c", "copy", out.absolutePath,
-            ),
-        )
+        val ok = runFfmpeg(decryptArguments(key, path, out.absolutePath))
         if (!ok || !out.exists() || out.length() == 0L) {
             if (out.exists()) out.delete()
             android.util.Log.w(TAG, "decryption failed, keeping $path")
@@ -99,6 +94,17 @@ object Mp4FlacUnwrapper {
         if (ext == ".flac") tagFlacWithRepair(out, requestJson, cacheDir)
         return out.absolutePath
     }
+
+    /** The requested ending becomes part of a path, so only known audio endings count. */
+    internal fun outputEnding(requested: String): String {
+        val ending = "." + requested.trim().lowercase().removePrefix(".")
+        return if (ending in OUTPUT_ENDINGS) ending else ".flac"
+    }
+
+    internal fun decryptArguments(key: String, input: String, output: String): Array<String> = arrayOf(
+        "-y", "-protocol_whitelist", "file", "-decryption_key", key, "-f", "mov",
+        "-i", input, "-map", "0:a:0", "-c", "copy", output,
+    )
 
     /**
      * Handles the unencrypted case: a plain FLAC stream sitting in an MP4 box.

@@ -965,7 +965,7 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
     for (final item in snapshot.items) {
       final e = visible.containsKey(item.itemId) ? byItemId[item.itemId] : null;
       if (e != null && item.status == 'failed' && e.status == 'failed' &&
-          isRateLimitError(e.error) &&
+          shouldRetryRateLimit(errorType: e.errorType, error: e.error) &&
           !_rateLimitRetriedItemIds.contains(e.itemId)) {
         unawaited(_handleRateLimited(e.itemId, e.error ?? ''));
       }
@@ -1138,7 +1138,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       }
       final resultService = res['service']?.toString();
       if (failed &&
-          isRateLimitError(err) &&
+          shouldRetryRateLimit(
+              errorType: res['error_type']?.toString(), error: err) &&
           await _handleRateLimited(next.itemId, err ?? '')) {
         return; // one delayed retry scheduled; don't surface the failure yet
       }
@@ -1589,7 +1590,8 @@ class DownloadQueueController extends Notifier<List<DownloadEntry>> {
       }
     }
     if (after.status == 'failed' &&
-        isExtensionVerificationRequired(after.error ?? '') &&
+        failureNeedsVerification(
+            errorType: after.errorType, error: after.error) &&
         logged.add('verification')) {
       final service = after.verificationService ?? after.service ?? 'auto';
       printAppLog(LogLevel.warning, 'Queue',
@@ -1646,21 +1648,46 @@ bool isRateLimitError(String? err) {
       l.contains('too many requests') ||
       l.contains('http 429') ||
       l.contains('status 429') ||
-      l.contains('429 for ') ||
-      l.contains('429:') ||
-      l.contains('429;');
+      // A track id may end in the same digits.
+      RegExp(r'\b429(?: for |:|;)').hasMatch(l);
+}
+
+/// Longest wait the queue takes on itself; also the backoff's upper bound.
+const _maxRateLimitWaitSeconds = 300;
+
+/// Whether a failed download gets the queue's one delayed retry. The engine
+/// has already used its own retries for the types it names here, and a new
+/// attempt would only open another request while the server asks for patience.
+bool shouldRetryRateLimit({String? errorType, String? error}) {
+  final type = errorType?.trim().toLowerCase();
+  switch (type) {
+    case 'clock_skew' ||
+          'server_busy' ||
+          'rate_limited' ||
+          'transfer_pending' ||
+          'verification_required':
+      return false;
+  }
+  final requested = _requestedRetrySeconds(error ?? '');
+  if (requested != null && requested > _maxRateLimitWaitSeconds) return false;
+  return type == 'rate_limit' || isRateLimitError(error);
+}
+
+int? _requestedRetrySeconds(String errorMsg) {
+  final match = RegExp(
+    r'retry[- ]?after(?: seconds)?[:= ]+(\d+)',
+    caseSensitive: false,
+  ).firstMatch(errorMsg);
+  return match == null ? null : int.tryParse(match.group(1)!);
 }
 
 /// Backoff before a rate-limit retry: honours a `Retry-After: N` in the error
 /// message, else 30s, clamped to 5–300s. Mirrors upstream's
 /// _rateLimitBackoffDelay.
 Duration rateLimitBackoffDelay(String errorMsg) {
-  final m = RegExp(
-    r'retry[- ]?after(?: seconds)?[:= ]+(\d+)',
-    caseSensitive: false,
-  ).firstMatch(errorMsg.toLowerCase());
-  final parsed = m == null ? null : int.tryParse(m.group(1) ?? '');
-  final seconds = (parsed ?? 30).clamp(5, 300).toInt();
+  final seconds = (_requestedRetrySeconds(errorMsg) ?? 30)
+      .clamp(5, _maxRateLimitWaitSeconds)
+      .toInt();
   return Duration(seconds: seconds);
 }
 

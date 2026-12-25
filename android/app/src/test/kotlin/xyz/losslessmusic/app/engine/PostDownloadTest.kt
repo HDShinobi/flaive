@@ -81,6 +81,16 @@ class PostDownloadTest {
         assertEquals("amazon", out.getString("service"))
     }
 
+    // The engine already used its retries for these; a browser cannot help.
+    @Test fun preflightRefusalsTheServerExplainedKeepTheirType() {
+        for (type in listOf("rate_limited", "rate_limit", "server_busy", "clock_skew", "transfer_pending")) {
+            val failed = JSONObject().put("success", false)
+                .put("error", "Could not start verification for amazon: GATEWAY_RATE_LIMITED")
+                .put("error_type", type).toString()
+            assertEquals(failed, apply(req(), failed))
+        }
+    }
+
     @Test fun otherFailuresKeepTheirType() {
         val failed = JSONObject().put("success", false).put("error", "rate limited").put("error_type", "rate_limit").toString()
         assertEquals(failed, apply(req(), failed))

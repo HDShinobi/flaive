@@ -70,6 +70,17 @@ class BackendBridge {
     return Map<String, dynamic>.from(jsonDecode(raw));
   }
 
+  /// Finishes a verification from the return link the user pasted, for when the
+  /// browser did not come back by itself. Also fires
+  /// [extensionSessionGrantEvents], as the browser's own return does.
+  Future<bool> completeSessionGrant({
+    required String state,
+    required String grant,
+  }) async =>
+      await _c.invokeMethod<bool>(
+          'completeSessionGrant', {'state': state, 'grant': grant}) ??
+      false;
+
   static const _progressChannel = EventChannel('xyz.losslessmusic/progress');
 
   /// Installs the keystore-backed master key used to encrypt extension storage

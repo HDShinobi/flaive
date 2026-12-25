@@ -133,17 +133,17 @@ class _MainShellState extends ConsumerState<MainShell> {
     }
   }
 
-  Future<bool> _openVerification(String extensionId) async {
+  Future<VerificationOpening> _openVerification(String extensionId) async {
     final bridge = ref.read(backendBridgeProvider);
     Uri? authUri;
-    final opened = await openPendingExtensionVerification(
+    final result = await openPendingExtensionVerification(
       bridge,
       extensionId,
       onAuthUri: (uri) => authUri = uri,
     );
-    if (!mounted) return opened;
+    if (!mounted) return result;
     final t = AppLocalizations.of(context);
-    if (opened) {
+    if (result.opened) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(t.extensionVerificationOpened)));
       // If the grant hasn't arrived after a while, offer the link manually.
@@ -151,16 +151,17 @@ class _MainShellState extends ConsumerState<MainShell> {
       if (authUri != null) {
         _verificationHelpTimer = Timer(const Duration(seconds: 20), () {
           if (mounted) {
-            unawaited(showExtensionVerificationHelpDialog(context, authUri!));
+            unawaited(showExtensionVerificationHelpDialog(context, authUri!,
+                bridge: bridge, extensionId: result.owner ?? extensionId));
           }
         });
       }
     } else if (authUri != null) {
       // Browser couldn't be launched — surface the link so the user isn't stuck.
       unawaited(showExtensionVerificationHelpDialog(context, authUri!,
-          immediateFailure: true));
+          bridge: bridge, extensionId: extensionId, immediateFailure: true));
     }
-    return opened;
+    return result;
   }
 
   void _onSessionGrantCompleted(ExtensionSessionGrantEvent event) {

@@ -490,6 +490,19 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
+  String get queueServerBusy => 'Máy chủ đang bận. Thử lại sau ít phút.';
+
+  @override
+  String get queueClockSkew => 'Kiểm tra ngày giờ trên điện thoại rồi thử lại.';
+
+  @override
+  String get queueRateLimited => 'Gửi quá nhiều yêu cầu. Hãy thử lại sau.';
+
+  @override
+  String get queueTransferPending =>
+      'Máy chủ còn đang chuẩn bị bài này. Thử lại sau ít phút.';
+
+  @override
   String queueNotFoundOnProvider(String provider) {
     return 'Không tìm thấy trên $provider';
   }
@@ -721,10 +734,17 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get extensionVerificationHelpMessageWaiting =>
-      'Hoàn tất xác thực trong trình duyệt rồi quay lại thử tải lại. Nếu trang không mở, dùng liên kết bên dưới.';
+      'Hoàn tất xác thực trong trình duyệt. Nếu trang báo Verified mà không tự quay lại, bấm Copy link trên trang đó rồi dán vào đây. Nếu trang không mở, dùng liên kết bên dưới.';
 
   @override
   String get extensionVerificationCopyLink => 'Sao chép liên kết';
+
+  @override
+  String get extensionVerificationPasteLink => 'Dán link quay lại';
+
+  @override
+  String get extensionVerificationNoReturnLink =>
+      'Chưa có link quay lại trong bộ nhớ tạm. Bấm Copy link trên trang xác thực rồi dán lại.';
 
   @override
   String get extensionVerificationOpenBrowser => 'Mở trong trình duyệt';

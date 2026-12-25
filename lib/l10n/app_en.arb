@@ -212,6 +212,10 @@
       }
     }
   },
+  "queueServerBusy": "The server is busy. Try again shortly.",
+  "queueClockSkew": "Check the date and time on your phone, then try again.",
+  "queueRateLimited": "Too many requests. Try again later.",
+  "queueTransferPending": "The server is still preparing this song. Try again shortly.",
   "queueNotFoundOnProvider": "Not found on {provider}",
   "@queueNotFoundOnProvider": {
     "placeholders": {
@@ -359,10 +363,14 @@
   "@extensionVerificationHelpTitleWaiting": { "description": "Title of the help dialog shown while waiting for the user to finish browser verification" },
   "extensionVerificationHelpMessageManual": "We couldn't open the browser automatically. Copy the link below and open it to finish verification, then try downloading again.",
   "@extensionVerificationHelpMessageManual": { "description": "Body of the verification help dialog when the browser could not be launched" },
-  "extensionVerificationHelpMessageWaiting": "Finish the verification in your browser, then come back and try downloading again. If the page didn't open, use the link below.",
+  "extensionVerificationHelpMessageWaiting": "Finish the verification in your browser. If it says Verified but doesn't return here, tap Copy link on that page and paste it here. If the page didn't open, use the link below.",
   "@extensionVerificationHelpMessageWaiting": { "description": "Body of the verification help dialog while waiting for the grant to complete" },
   "extensionVerificationCopyLink": "Copy link",
   "@extensionVerificationCopyLink": { "description": "Verification help dialog action that copies the challenge URL" },
+  "extensionVerificationPasteLink": "Paste return link",
+  "@extensionVerificationPasteLink": { "description": "Verification help dialog action that finishes verification from the return link copied in the browser" },
+  "extensionVerificationNoReturnLink": "No return link on the clipboard. Tap Copy link on the verification page, then paste again.",
+  "@extensionVerificationNoReturnLink": { "description": "Shown in the verification help dialog when the clipboard holds something else" },
   "extensionVerificationOpenBrowser": "Open in browser",
   "@extensionVerificationOpenBrowser": { "description": "Verification help dialog action that retries launching the challenge URL" },
   "extensionVerificationClose": "Close",

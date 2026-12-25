@@ -489,9 +489,18 @@ void main() {
     ]);
     addTearDown(container.dispose);
     await container.read(downloadQueueProvider.notifier).enqueue(_track);
+    List<LogEntry> finished() => [
+      for (final e in log.entries)
+        if (e.message.contains('/fake/final.flac')) e,
+    ];
+    // A busy machine can take longer than one poll of the worker.
+    for (var i = 0; i < 50 && finished().isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    // Long enough for a second, unwanted line to appear.
     await Future<void>.delayed(const Duration(milliseconds: 700));
 
-    final success = log.entries.where((e) => e.message.contains('/fake/final.flac'));
+    final success = finished();
     expect(success, hasLength(1));
     expect(success.single.level, LogLevel.info);
     expect(success.single.message, contains('qobuz-web'));

@@ -8,7 +8,10 @@ import 'extension_auth_launcher.dart';
 /// from a fallback provider such as qobuz-web), else the chosen source.
 /// Null when the failure is not a verification error.
 String? verificationTargetFor(DownloadEntry entry) {
-  if (!isExtensionVerificationRequired(entry.error ?? '')) return null;
+  if (!failureNeedsVerification(
+      errorType: entry.errorType, error: entry.error)) {
+    return null;
+  }
   final target = (entry.verificationService ?? entry.service)?.trim() ?? '';
   return target.isEmpty ? null : target;
 }
@@ -26,8 +29,9 @@ class ExtensionVerificationCoordinator {
     this.timeout = const Duration(minutes: 5),
   });
 
-  /// Opens the pending browser challenge; returns whether a browser launched.
-  final Future<bool> Function(String extensionId) openVerification;
+  /// Opens the pending browser challenge and says what came of it.
+  final Future<VerificationOpening> Function(String extensionId)
+      openVerification;
 
   /// Re-enqueues a failed queue item by its id.
   final void Function(String itemId) retryItem;
@@ -38,6 +42,12 @@ class ExtensionVerificationCoordinator {
 
   final Map<String, Timer> _pendingByExtension = {};
 
+  // Sources waiting for a page that another source owns: the grant arrives
+  // under the owner's name.
+  final Map<String, String> _ownerByExtension = {};
+
+  List<DownloadEntry> _entries = const [];
+
   // '<trackId>::<extensionId>' pairs already auto-retried once. A retried
   // item that fails verification again is left failed instead of looping
   // browser → grant → retry forever (upstream's _verificationRetriedItemIds).
@@ -46,6 +56,7 @@ class ExtensionVerificationCoordinator {
   /// Watches queue transitions; a newly-failed verification error opens the
   /// challenge for its extension unless one is already pending.
   void onQueueChanged(List<DownloadEntry>? previous, List<DownloadEntry> next) {
+    _entries = next;
     final previousById = {
       for (final e in previous ?? const <DownloadEntry>[]) e.itemId: e
     };
@@ -83,8 +94,18 @@ class ExtensionVerificationCoordinator {
     bool success,
     List<DownloadEntry> entries,
   ) {
-    _clearPending(extensionId);
-    if (!success) return;
+    final waiting = {
+      extensionId,
+      for (final MapEntry(:key, :value) in _ownerByExtension.entries)
+        if (value == extensionId) key,
+    };
+    for (final id in waiting) {
+      _clearPending(id);
+      if (success) _retryWaitingFor(id, entries);
+    }
+  }
+
+  void _retryWaitingFor(String extensionId, List<DownloadEntry> entries) {
     for (final entry in entries) {
       if (entry.status != 'failed') continue;
       if (verificationTargetFor(entry) != extensionId) continue;
@@ -98,18 +119,26 @@ class ExtensionVerificationCoordinator {
       timer.cancel();
     }
     _pendingByExtension.clear();
+    _ownerByExtension.clear();
   }
 
   Future<void> _open(String extensionId) async {
-    var opened = false;
+    var result = const VerificationOpening();
     try {
-      opened = await openVerification(extensionId);
+      result = await openVerification(extensionId);
     } finally {
-      if (!opened) _clearPending(extensionId);
+      final owner = result.owner;
+      if (!result.opened) {
+        _clearPending(extensionId);
+      } else if (owner != null && _pendingByExtension.containsKey(extensionId)) {
+        _ownerByExtension[extensionId] = owner;
+      }
     }
+    if (result.alreadyVerified) _retryWaitingFor(extensionId, _entries);
   }
 
   void _clearPending(String extensionId) {
     _pendingByExtension.remove(extensionId)?.cancel();
+    _ownerByExtension.remove(extensionId);
   }
 }
