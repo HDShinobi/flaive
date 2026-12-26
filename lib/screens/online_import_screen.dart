@@ -29,6 +29,8 @@ class OnlineImportScreen extends ConsumerStatefulWidget {
 class _OnlineImportScreenState extends ConsumerState<OnlineImportScreen> {
   late final _input = TextEditingController(text: widget.initialInput);
   final _selected = <String>{};
+  final _collapsed = <String>{};
+  bool _queueing = false;
 
   @override
   void initState() {
@@ -48,7 +50,10 @@ class _OnlineImportScreenState extends ConsumerState<OnlineImportScreen> {
 
   void _open() {
     FocusScope.of(context).unfocus();
-    setState(_selected.clear);
+    setState(() {
+      _selected.clear();
+      _collapsed.clear();
+    });
     unawaited(ref.read(onlineImportProvider.notifier).resolve(_input.text));
   }
 
@@ -95,12 +100,37 @@ class _OnlineImportScreenState extends ConsumerState<OnlineImportScreen> {
     showBatchDownloadResult(context, result);
   }
 
+  Future<void> _downloadAlbums(List<ImportAlbum> albums) async {
+    if (albums.length == 1 && albums.first.tracks != null) {
+      return _download(albums.first.tracks!);
+    }
+    setState(() => _queueing = true);
+    try {
+      final result = await ref.read(onlineImportProvider.notifier).download(albums);
+      if (!mounted) return;
+      if (result.failed > 0) {
+        final t = AppLocalizations.of(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(t.importAlbumsFailed(result.failed))),
+        );
+      } else {
+        showBatchDownloadResult(context, (
+          added: result.added,
+          downloaded: result.downloaded,
+          queued: result.queued,
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _queueing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final state = ref.watch(onlineImportProvider);
     final result = state.value;
-    final chosen = result?.tracks.where((e) => _selected.contains(e.id)).toList();
+    final chosen = result?.allTracks.where((e) => _selected.contains(e.id)).toList();
     final fieldBorder = OutlineInputBorder(
       borderRadius: BorderRadius.circular(28),
       borderSide: BorderSide(color: Theme.of(context).colorScheme.outline),
@@ -122,7 +152,7 @@ class _OnlineImportScreenState extends ConsumerState<OnlineImportScreen> {
                   icon: const Icon(Icons.select_all),
                   tooltip: t.importSelectAll,
                   onPressed: () => setState(
-                    () => _selected.addAll(result.tracks.map((e) => e.id)),
+                    () => _selected.addAll(result.allTracks.map((e) => e.id)),
                   ),
                 ),
                 IconButton(
@@ -188,18 +218,46 @@ class _OnlineImportScreenState extends ConsumerState<OnlineImportScreen> {
   Widget _songs(AppLocalizations t, OnlineImport result) {
     ref.watch(downloadQueueProvider); // rebuild rows when the queue changes
     final queue = ref.read(downloadQueueProvider.notifier);
+    final albums = result.albums;
+    // A single album is already named at the top.
+    final sections = albums.length > 1;
+    final rows = <(ImportAlbum, Track?)>[
+      for (final album in albums) ...[
+        if (sections) (album, null),
+        if (!_collapsed.contains(album.id))
+          for (final track in album.tracks ?? const <Track>[]) (album, track),
+      ],
+    ];
     return ListView.builder(
-      itemCount: result.tracks.length + 1,
+      padding: EdgeInsets.only(bottom: context.bottomInset),
+      itemCount: rows.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) {
           return _Header(
             result: result,
-            onDownloadAll: () => unawaited(_download(result.tracks)),
+            albumCount: albums.length,
+            onDownloadAll: _queueing
+                ? null
+                : () => unawaited(_downloadAlbums(albums)),
           );
         }
-        final track = result.tracks[index - 1];
+        final (album, track) = rows[index - 1];
+        if (track == null) {
+          return _AlbumHeader(
+            key: ValueKey(album.id),
+            album: album,
+            collapsed: _collapsed.contains(album.id),
+            onToggle: () => setState(() {
+              if (!_collapsed.remove(album.id)) _collapsed.add(album.id);
+            }),
+            onDownload: _queueing
+                ? null
+                : () => unawaited(_downloadAlbums([album])),
+          );
+        }
         return TrackTile(
           track: track,
+          showAlbum: false,
           qualityHint: _quality(track),
           selectionMode: _selected.isNotEmpty,
           selected: _selected.contains(track.id),
@@ -229,10 +287,15 @@ extension on String {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.result, required this.onDownloadAll});
+  const _Header({
+    required this.result,
+    required this.albumCount,
+    required this.onDownloadAll,
+  });
 
   final OnlineImport result;
-  final VoidCallback onDownloadAll;
+  final int albumCount;
+  final VoidCallback? onDownloadAll;
 
   @override
   Widget build(BuildContext context) {
@@ -278,7 +341,12 @@ class _Header extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpace.xs),
                     Text(
-                      t.importSongCount(result.tracks.length),
+                      [
+                        if (albumCount > 1) t.importAlbumCount(albumCount),
+                        // Unknown until every archive was read.
+                        if (result.archives.every((e) => e.tracks != null))
+                          t.importSongCount(result.allTracks.length),
+                      ].join(' · '),
                       style: AppText.caption.copyWith(color: cs.onSurfaceVariant),
                     ),
                   ],
@@ -303,6 +371,109 @@ class _Header extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Names one album. An archive on screen asks for its songs by itself.
+class _AlbumHeader extends ConsumerStatefulWidget {
+  const _AlbumHeader({
+    super.key,
+    required this.album,
+    required this.collapsed,
+    required this.onToggle,
+    required this.onDownload,
+  });
+
+  final ImportAlbum album;
+  final bool collapsed;
+  final VoidCallback onToggle;
+  final VoidCallback? onDownload;
+
+  @override
+  ConsumerState<_AlbumHeader> createState() => _AlbumHeaderState();
+}
+
+class _AlbumHeaderState extends ConsumerState<_AlbumHeader> {
+  late final OnlineImportNotifier _import;
+
+  @override
+  void initState() {
+    super.initState();
+    _import = ref.read(onlineImportProvider.notifier);
+    if (widget.album.tracks == null && widget.album.error == null) {
+      unawaited(_import.want(widget.album.id));
+    }
+  }
+
+  @override
+  void dispose() {
+    _import.unwant(widget.album.id);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final album = widget.album;
+    final error = album.error;
+    final failed = error != null;
+    final status = error != null
+        ? importErrorText(t, onlineImportErrorCode(error)) ?? t.importErrorGeneric
+        : switch (album.tracks) {
+            null => t.importAlbumReading,
+            final tracks => [
+              t.importSongCount(tracks.length),
+              if (album.skipped > 0) t.importSkipped(album.skipped),
+            ].join(' · '),
+          };
+    return InkWell(
+      onTap: album.tracks == null ? null : widget.onToggle,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    album.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.section,
+                  ),
+                  const SizedBox(height: AppSpace.xs),
+                  Text(
+                    status,
+                    style: AppText.caption.copyWith(
+                      color: failed ? cs.error : cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (album.tracks != null)
+              Icon(
+                widget.collapsed ? Icons.expand_more : Icons.expand_less,
+                color: cs.onSurfaceVariant,
+              ),
+            if (failed)
+              IconButton(
+                icon: const Icon(Icons.refresh),
+                tooltip: t.importAlbumRetry,
+                onPressed: () => unawaited(_import.retry(album.id)),
+              )
+            else
+              TextButton.icon(
+                onPressed: widget.onDownload,
+                icon: const Icon(Icons.download_outlined),
+                label: Text(t.importDownloadAlbum),
+              ),
+          ],
+        ),
       ),
     );
   }

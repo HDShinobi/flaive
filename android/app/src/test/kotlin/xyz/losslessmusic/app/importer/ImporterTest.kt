@@ -99,9 +99,10 @@ class ImporterTest {
                 java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20"))
         }.orEmpty()
         val range = Regex("bytes=(\\d+)-(\\d*)").find(exchange.headers["Range"].orEmpty())
-        if (range == null || ignoreRange) return exchange.respond(200, bytes, disposition)
-        val start = range.groupValues[1].toInt()
-        val end = minOf(range.groupValues[2].toIntOrNull() ?: Int.MAX_VALUE, bytes.size - 1)
+        val ending = Regex("bytes=-(\\d+)").find(exchange.headers["Range"].orEmpty())?.groupValues?.get(1)?.toInt()
+        if (range == null && ending == null || ignoreRange) return exchange.respond(200, bytes, disposition)
+        val start = ending?.let { maxOf(0, bytes.size - it) } ?: range!!.groupValues[1].toInt()
+        val end = if (ending != null) bytes.size - 1 else minOf(range!!.groupValues[2].toIntOrNull() ?: Int.MAX_VALUE, bytes.size - 1)
         val part = bytes.copyOfRange(start, end + 1)
         val cut = cutAfter.takeIf { it in 0 until part.size }
         if (cut != null) cutAfter = -1
@@ -160,6 +161,9 @@ class ImporterTest {
 
     private fun resolve(input: String) = ImportResolver(hosts, player::urlFor).resolve(input)
     private fun tracks(result: JSONObject) = result.getJSONArray("tracks").let { a -> List(a.length()) { a.getJSONObject(it) } }
+    private fun archives(result: JSONObject) = result.getJSONArray("archives").let { a -> List(a.length()) { a.getJSONObject(it) } }
+    private fun open(archive: JSONObject) = ImportResolver(hosts, player::urlFor)
+        .openArchive(archive.getString("path"), archive.getJSONObject("file"))
     private fun failure(input: String) = assertThrows(ImportException::class.java) { resolve(input) }.code
 
     private fun download(track: JSONObject, cancel: ImportCancel = ImportCancel(), cover: Boolean = false,
@@ -380,7 +384,7 @@ class ImporterTest {
         }.code)
     }
 
-    @Test fun `archives behind one link share the entry limit`() {
+    @Test fun `a heavy archive does not affect the others behind the link`() {
         val half = ByteArrayOutputStream()
         ZipOutputStream(half).use { zip -> repeat(30_000) { zip.putNextEntry(ZipEntry("$it.txt")); zip.closeEntry() } }
         fun entry(id: String) = """<div class="flip-entry" id="entry-$id"><a href="https://drive.google.com/file/d/$id/view"><div class="flip-entry-title">$id.zip</div></a></div>"""
@@ -390,8 +394,9 @@ class ImporterTest {
         driveFiles["heavy-zip-001"] = Hosted("1.zip", half.toByteArray())
         driveFiles["heavy-zip-002"] = Hosted("2.zip", half.toByteArray())
         val result = resolve("https://drive.google.com/drive/folders/heavy-folder1")
-        assertEquals(1, tracks(result).size)
-        assertEquals(1, result.getInt("skipped"))
+        assertEquals(listOf("heavy-zip-001", "heavy-zip-002", "small-zip-001"), archives(result).map { it.getString("title") })
+        assertThrows(ImportException::class.java) { open(archives(result)[0]) }
+        assertEquals(1, tracks(open(archives(result)[2])).size)
     }
 
     @Test fun `hostile entry names cannot leave the download folder`() {
@@ -438,8 +443,16 @@ class ImporterTest {
 
         val result = resolve("https://drive.google.com/drive/folders/root-folder-1")
         assertEquals("Nhạc & Phim", result.getString("title"))
-        assertEquals(1, result.getInt("skipped"))
-        val songs = tracks(result)
+        assertEquals(0, result.getInt("skipped"))
+        assertTrue("archives are listed without reading them", requests.none { it.startsWith("/download") })
+        val (broken, packed) = archives(result)
+        assertEquals(listOf("Hỏng", "Khác"), listOf(broken, packed).map { it.getString("title") })
+        assertEquals(ImportException.CORRUPT, assertThrows(ImportException::class.java) { open(broken) }.code)
+        requests.clear()
+        val inside = open(packed)
+        assertEquals("Khác", inside.getString("title"))
+        assertEquals("the end of the archive says it all", 1, requests.size)
+        val songs = tracks(result) + tracks(inside)
         assertEquals(listOf("Nhạc & Phim/Ca sĩ - Đĩa đầu/01 Một.mp3", "Nhạc & Phim/Khác/a.mp3"),
             songs.map { it.getJSONObject("import_source").getString("path") })
         assertEquals("Ca sĩ", songs[0].getString("artists"))
@@ -467,7 +480,8 @@ class ImporterTest {
             .put(node("DIR1", "ROOT", "Đĩa hát", song(16, 11), null))
             .put(node("FILE1", "DIR1", "02 Bài.flac", song(32, 12), loose))
             .put(node("FILE2", "ROOT", "kho.zip", song(32, 13), archive))
-        val songs = tracks(resolve("https://transfer.it/t/dFc9CDghxLaS"))
+        val listed = resolve("https://transfer.it/t/dFc9CDghxLaS")
+        val songs = tracks(open(archives(listed).single())) + tracks(listed)
         assertEquals(listOf("Gói nhạc/Trong zip/01 Kín.flac", "Gói nhạc/Đĩa hát/02 Bài.flac"),
             songs.map { it.getJSONObject("import_source").getString("path") })
         for ((track, content) in songs.zip(listOf(zipped, loose))) {

@@ -59,6 +59,20 @@ void main() {
                 ),
             ]),
           ),
+          (
+            'albums',
+            const OnlineImport(title: 'Tuyển tập', tracks: [], archives: [
+              ImportAlbum(id: 'a', title: 'Đĩa một', tracks: [
+                Track(id: '1', name: 'Khúc đêm', artists: 'Jay Chou', albumName: 'Đĩa một',
+                    audioQuality: 'FLAC', previewUrl: 'http://127.0.0.1/1',
+                    importSource: {'file': {'size': 47500000}}),
+                Track(id: '2', name: 'Bão xanh', artists: 'Jay Chou', albumName: 'Đĩa một',
+                    audioQuality: 'FLAC', previewUrl: 'http://127.0.0.1/2',
+                    importSource: {'file': {'size': 62400000}}),
+              ]),
+              ImportAlbum(id: 'b', title: 'Đĩa hai', error: OnlineImportFailure('quota')),
+            ]),
+          ),
         ])
           GoldenTestScenario(
             name: name,

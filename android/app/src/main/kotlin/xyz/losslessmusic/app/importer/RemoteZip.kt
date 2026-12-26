@@ -39,9 +39,17 @@ internal object RemoteZip {
     private const val UINT32_MAX = 0xFFFFFFFFL
 
     fun list(file: RemoteFile, cancel: ImportCancel? = null, maxEntries: Int = MAX_ENTRIES): List<ZipEntryInfo> {
-        val size = file.requireSize(cancel)
+        // Asking for the end reveals the size too, which saves a request.
+        val ending = if (file.size < 0) file.openEnd(END_SIZE + MAX_COMMENT, cancel) else null
+        val size = try {
+            file.requireSize(cancel)
+        } catch (e: ImportException) {
+            ending?.close()
+            throw e
+        }
         val tailStart = maxOf(0, size - END_SIZE - MAX_COMMENT)
-        val tail = read(file, tailStart, (size - tailStart).toInt(), cancel)
+        val tail = if (ending == null) read(file, tailStart, (size - tailStart).toInt(), cancel)
+            else ByteBuffer.wrap(ending.use { it.readExactly((size - tailStart).toInt()) }).order(ByteOrder.LITTLE_ENDIAN)
         val end = (tail.limit() - END_SIZE downTo 0).firstOrNull {
             tail.getInt(it) == END_SIGNATURE && it + END_SIZE + uint16(tail, it + 20) == tail.limit()
         } ?: throw corrupt("This is not a complete .zip file")

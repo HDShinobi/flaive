@@ -48,8 +48,8 @@ internal class ImportArchives(
             .filter { it.has("zip") && it.optLong("size", -1) > 0 }
             .groupBy { ImportFile.idOf(archiveOf(it)) }
             .forEach { (id, songs) ->
-                val archive = Archive(archiveOf(songs[0]), songs.size, songs.sumOf { it.getJSONObject("zip").getLong("size") })
-                val wanted = songs.sumOf { it.getJSONObject("zip").getLong("compressed") }
+                val archive = Archive(archiveOf(songs[0]), songs.size, total(songs, "size"))
+                val wanted = total(songs, "compressed")
                 val worthIt = songs.size >= MANY_SONGS || songs.size >= MIN_SONGS && wanted >= archive.size / 2
                 if (worthIt || archive.complete.isFile) archives[id] = archive
             }
@@ -120,7 +120,7 @@ internal class ImportArchives(
         RandomAccessFile(archive.part, "rw").use { out ->
             if (out.length() > archive.size) out.setLength(0)
             var done = out.length()
-            val needed = archive.size - done + archive.unpacked + SPARE
+            val needed = add(add(archive.size - done, archive.unpacked), SPARE)
             if (freeSpace() < needed) {
                 throw ImportException(ImportException.STORAGE, "Not enough free space: ${needed / 1_048_576} MB needed")
             }
@@ -142,6 +142,7 @@ internal class ImportArchives(
                             try {
                                 out.write(buffer, 0, count)
                             } catch (e: IOException) {
+                                runCatching { out.setLength(0) } // give the space back
                                 throw ImportException(ImportException.STORAGE, "Could not write to storage: ${e.message}", e)
                             }
                             done += count
@@ -165,6 +166,12 @@ internal class ImportArchives(
             throw ImportException(ImportException.STORAGE, "Could not keep the downloaded archive")
         }
     }
+
+    private fun total(songs: List<JSONObject>, field: String) =
+        songs.fold(0L) { sum, song -> add(sum, song.getJSONObject("zip").getLong(field)) }
+
+    /** Archives state their own sizes, so a sum must not wrap around and pass for a small one. */
+    private fun add(a: Long, b: Long) = if (a > Long.MAX_VALUE - b) Long.MAX_VALUE else a + b
 
     private fun pause(milliseconds: Long, cancel: ImportCancel?) {
         val until = System.nanoTime() + milliseconds * 1_000_000

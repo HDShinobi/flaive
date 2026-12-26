@@ -2870,6 +2870,36 @@ abstract class AppLocalizations {
   /// **'Download all'**
   String get importDownloadAll;
 
+  /// No description provided for @importDownloadAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'Download album'**
+  String get importDownloadAlbum;
+
+  /// No description provided for @importAlbumCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 album} other{{count} albums}}'**
+  String importAlbumCount(int count);
+
+  /// No description provided for @importAlbumReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading the song list...'**
+  String get importAlbumReading;
+
+  /// No description provided for @importAlbumRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get importAlbumRetry;
+
+  /// No description provided for @importAlbumsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 album could not be read} other{{count} albums could not be read}}'**
+  String importAlbumsFailed(int count);
+
   /// No description provided for @importSelectAll.
   ///
   /// In en, this message translates to:

@@ -1551,6 +1551,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importDownloadAll => 'Download all';
 
   @override
+  String get importDownloadAlbum => 'Download album';
+
+  @override
+  String importAlbumCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count albums',
+      one: '1 album',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get importAlbumReading => 'Reading the song list...';
+
+  @override
+  String get importAlbumRetry => 'Try again';
+
+  @override
+  String importAlbumsFailed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count albums could not be read',
+      one: '1 album could not be read',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get importSelectAll => 'Select all';
 
   @override

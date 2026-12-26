@@ -64,13 +64,16 @@ internal class ImportCancel {
 internal class RangeResponse(val stream: InputStream, val totalSize: Long, val disposition: String?)
 
 internal class ImportHttp(private val timeoutMs: Int = 30_000) {
-    private companion object {
+    companion object {
+        /** In place of an offset: the last bytes of the file. */
+        const val FROM_END = -1L
+
         // Drive serves its plain download page only to browser-like clients.
-        const val USER_AGENT = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) " +
+        private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/126.0 Mobile Safari/537.36"
-        const val MAX_REDIRECTS = 5
-        const val MAX_TEXT = 8 * 1024 * 1024
-        val CONTENT_RANGE = Regex("""bytes (\d+)-(\d+)/(\d+)""")
+        private const val MAX_REDIRECTS = 5
+        private const val MAX_TEXT = 8 * 1024 * 1024
+        private val CONTENT_RANGE = Regex("""bytes (\d+)-(\d+)/(\d+)""")
     }
 
     fun getText(url: String): String = open(url).use { body(it) }
@@ -87,10 +90,12 @@ internal class ImportHttp(private val timeoutMs: Int = 30_000) {
         cancel: ImportCancel? = null, onRefused: (Int, String) -> ImportException? = { _, _ -> null },
     ): RangeResponse {
         val end = if (length > 0) (offset + length - 1).toString() else ""
-        val call = open(url, headers + ("Range" to "bytes=$offset-$end"), cancel = cancel, onRefused = onRefused)
+        val call = open(url, headers + ("Range" to if (offset == FROM_END) "bytes=-$length" else "bytes=$offset-$end"), cancel = cancel, onRefused = onRefused)
         try {
             val range = CONTENT_RANGE.find(call.connection.getHeaderField("Content-Range").orEmpty())
-            if (call.status != 206 || range == null || range.groupValues[1].toLongOrNull() != offset) {
+            val start = if (offset != FROM_END) offset
+                else range?.groupValues?.get(3)?.toLongOrNull()?.let { maxOf(0, it - length) }
+            if (call.status != 206 || range == null || range.groupValues[1].toLongOrNull() != start) {
                 val page = if (call.isPage) body(call) else ""
                 throw onRefused(call.status, page)
                     ?: ImportException(ImportException.UNSUPPORTED, "The server does not support partial downloads")

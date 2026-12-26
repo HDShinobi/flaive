@@ -15,6 +15,15 @@ class _Bridge extends BackendBridge {
   _Bridge(this.answers);
   final Map<String, Map<String, dynamic>> answers;
   final handled = <String>[];
+  final opened = <String>[];
+
+  @override
+  Future<Map<String, dynamic>> openImportArchive(
+    String path, Map<String, dynamic> file,
+  ) async {
+    opened.add(path);
+    return answers[path]!;
+  }
 
   @override
   Future<Map<String, dynamic>> resolveImport(String input) async =>
@@ -156,6 +165,59 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.go);
     await tester.pumpAndSettle();
     expect(find.text('Bài 2'), findsOneWidget);
+  });
+
+  Map<String, dynamic> folder(int count) => {
+    'title': 'Tuyển tập', 'skipped': 0, 'tracks': [],
+    'archives': [
+      for (var i = 1; i <= count; i++)
+        {
+          'id': 'zip-$i', 'title': 'Đĩa $i', 'path': 'Tuyển tập/Đĩa $i.zip',
+          'file': {'type': 'drive', 'id': 'f$i'},
+        },
+    ],
+  };
+
+  testWidgets('shows each archive as a section and downloads one', (tester) async {
+    final (bridge, queue) = await pump(tester, {
+      '1234-5678': folder(2),
+      'Tuyển tập/Đĩa 1.zip': {'title': 'Đĩa 1', 'tracks': [_song(1), _song(2)]},
+      'Tuyển tập/Đĩa 2.zip': {'error_code': 'quota', 'error': 'raw'},
+    }, input: '1234-5678');
+    expect(find.text('2 album'), findsOneWidget);
+    expect(find.text('Bài 1'), findsOneWidget);
+    expect(find.text('File này đã hết lượt tải. Hãy thử lại sau.'), findsOneWidget);
+    expect(bridge.opened, hasLength(2)); // a failure is not repeated by itself
+
+    await tester.tap(find.text('Đĩa 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bài 1'), findsNothing);
+    await tester.tap(find.text('Tải album'));
+    await tester.pumpAndSettle();
+    expect(queue.added.map((e) => e.id), ['import-1', 'import-2']);
+
+    bridge.answers['Tuyển tập/Đĩa 2.zip'] = {'title': 'Đĩa 2', 'tracks': [_song(3)]};
+    await tester.tap(find.byTooltip('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bài 3'), findsOneWidget);
+    expect(find.text('2 album · 3 bài'), findsOneWidget);
+  });
+
+  testWidgets('reads archives on screen only, and all of them to download all',
+      (tester) async {
+    final (bridge, queue) = await pump(tester, {
+      '1234-5678': folder(30),
+      for (var i = 1; i <= 30; i++)
+        'Tuyển tập/Đĩa $i.zip': {
+          'title': 'Đĩa $i', 'tracks': [_song(i * 10), _song(i * 10 + 1)],
+        },
+    }, input: '1234-5678');
+    expect(bridge.opened.length, inInclusiveRange(1, 15));
+    await tester.tap(find.text('Tải tất cả'));
+    await tester.pumpAndSettle();
+    expect(bridge.opened.toSet(), hasLength(30));
+    expect(bridge.opened, hasLength(30));
+    expect(queue.added, hasLength(60));
   });
 
   testWidgets('hands Archive.org links to its source', (tester) async {

@@ -18,6 +18,9 @@ internal interface RemoteFile {
     /** Known after the first [open] when the listing did not include it. */
     val size: Long
     fun open(offset: Long, length: Long = -1, cancel: ImportCancel? = null): InputStream
+
+    /** The last [length] bytes, or all of a smaller file; null when the host needs the size first. */
+    fun openEnd(length: Int, cancel: ImportCancel? = null): InputStream? = null
 }
 
 /** The size of a file whose listing did not include it, learned by reading one byte. */
@@ -37,7 +40,10 @@ internal class DriveFile(
     @Volatile var name: String? = null
         private set
 
-    override fun open(offset: Long, length: Long, cancel: ImportCancel?): InputStream {
+    override fun open(offset: Long, length: Long, cancel: ImportCancel?) = read(offset, length, cancel)
+    override fun openEnd(length: Int, cancel: ImportCancel?) = read(ImportHttp.FROM_END, length.toLong(), cancel)
+
+    private fun read(offset: Long, length: Long, cancel: ImportCancel?): InputStream {
         val key = resourceKey?.let { "&resourcekey=$it" }.orEmpty()
         val url = "${endpoints.driveDownload}/download?id=$id&export=download&confirm=t$key"
         val headers = resourceKey?.let { mapOf("X-Goog-Drive-Resource-Keys" to "$id/$it") }.orEmpty()

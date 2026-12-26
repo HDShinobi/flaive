@@ -192,7 +192,7 @@ class MainActivity : FlutterActivity() {
                 val executor = when (call.method) {
                     "setExtensionStorageMasterKey", "initExtensionSystem" -> initExecutor
                     // Listing a large shared folder takes many requests.
-                    "resolveImport" -> importExecutor
+                    "resolveImport", "openImportArchive" -> importExecutor
                     else -> bridgeExecutor
                 }
                 executor.execute {
@@ -359,6 +359,8 @@ class MainActivity : FlutterActivity() {
         }
         "getMediaServerStatus" -> true to rustDlna(applicationContext).statusJson()
         "resolveImport" -> true to OnlineImports.resolve(call.argument<String>("input")!!)
+        "openImportArchive" -> true to
+            OnlineImports.openArchive(call.argument<String>("path")!!, call.argument<String>("file")!!)
         "handleUrl" -> true to Engines.current.handleUrl(call.argument<String>("url")!!)
         "findUrlHandler" -> true to Engines.current.findUrlHandler(call.argument<String>("url")!!)
         "getProviderMetadata" -> true to Engines.current.getProviderMetadata(

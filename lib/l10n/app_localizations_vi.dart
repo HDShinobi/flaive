@@ -1534,6 +1534,25 @@ class AppLocalizationsVi extends AppLocalizations {
   String get importDownloadAll => 'Tải tất cả';
 
   @override
+  String get importDownloadAlbum => 'Tải album';
+
+  @override
+  String importAlbumCount(int count) {
+    return '$count album';
+  }
+
+  @override
+  String get importAlbumReading => 'Đang đọc danh sách...';
+
+  @override
+  String get importAlbumRetry => 'Thử lại';
+
+  @override
+  String importAlbumsFailed(int count) {
+    return '$count album không đọc được';
+  }
+
+  @override
   String get importSelectAll => 'Chọn tất cả';
 
   @override

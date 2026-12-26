@@ -33,6 +33,7 @@ class TrackTile extends StatelessWidget {
     this.onArtistTap,
     this.onAlbumTap,
     this.showPreview = true,
+    this.showAlbum = true,
     this.downloaded = false,
     this.onCopyLink,
   });
@@ -61,6 +62,9 @@ class TrackTile extends StatelessWidget {
   /// preview button is shown before the download button. Hidden in selection
   /// mode. Set false to opt a list out of preview (e.g. offline library rows).
   final bool showPreview;
+
+  /// False in lists that already say which album this is.
+  final bool showAlbum;
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +120,8 @@ class TrackTile extends StatelessWidget {
                       ),
                     ],
                     if (qualityHint != null) ...[
-                      const SizedBox(width: 6),
+                      if (_subtitle.isNotEmpty || downloaded)
+                        const SizedBox(width: 6),
                       _QualityBadge(
                         label: qualityHint!,
                         tokens: tokens,
@@ -165,7 +170,7 @@ class TrackTile extends StatelessWidget {
 
   String get _subtitle {
     final parts = <String>[if (track.artists.isNotEmpty) track.artists];
-    if (track.albumName != null && track.albumName!.isNotEmpty) {
+    if (showAlbum && track.albumName != null && track.albumName!.isNotEmpty) {
       parts.add(track.albumName!);
     }
     return parts.join(' · ');

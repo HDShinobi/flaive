@@ -134,6 +134,14 @@ class ImportArchivesTest {
         assertEquals(0, requests.size)
     }
 
+    @Test fun `made-up sizes cannot slip past the space check`() {
+        val sources = sources()
+        sources.forEach { it.getJSONObject("file").getJSONObject("zip").put("size", Long.MAX_VALUE / 2) }
+        val archives = archives(free = 1L shl 40).apply { plan(sources) }
+        assertEquals("import_storage", download(archives, sources[0]).getString("error_type"))
+        assertEquals(0, requests.size)
+    }
+
     @Test fun `an archive replaced on the host is not mixed with the old one`() {
         val sources = sources()
         archive += ByteArray(10)
