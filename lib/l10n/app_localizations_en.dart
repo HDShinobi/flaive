@@ -1609,6 +1609,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importErrorPassword => 'Links with a password are not supported.';
 
   @override
+  String get importErrorLocked => 'A password is needed to open this.';
+
+  @override
+  String get importErrorWrongPassword => 'Wrong password.';
+
+  @override
+  String get importEnterPassword => 'Enter password';
+
+  @override
+  String get importPasswordHint => 'Archive password';
+
+  @override
+  String get importPasswordNote =>
+      'A correct password is also tried on the other albums.';
+
+  @override
+  String get importUnlock => 'Open';
+
+  @override
   String get importErrorUnsupported =>
       'This link or file type is not supported.';
 

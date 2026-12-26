@@ -16,8 +16,10 @@ internal data class ZipEntryInfo(
     val method: Int, val crc: Long?, val encrypted: Boolean,
     /** [headerOffset] is already where the content starts. */
     val atData: Boolean = false,
+    /** How an encrypted entry can be opened, or null when we cannot. */
+    val lock: ArchiveLock? = null,
 ) {
-    val readable: Boolean get() = !encrypted && (method == STORED || method == DEFLATED)
+    val readable: Boolean get() = (!encrypted || lock != null) && (method == STORED || method == DEFLATED)
 
     companion object {
         const val STORED = 0
@@ -36,6 +38,7 @@ internal object RemoteZip {
     private const val LOCATOR64_SIGNATURE = 0x07064b50
     private const val ENTRY_SIGNATURE = 0x02014b50
     private const val HEADER_SIGNATURE = 0x04034b50
+    private const val AES = 99
     private const val UINT32_MAX = 0xFFFFFFFFL
 
     fun list(file: RemoteFile, cancel: ImportCancel? = null, maxEntries: Int = MAX_ENTRIES): List<ZipEntryInfo> {
@@ -111,6 +114,14 @@ internal object RemoteZip {
             val rawName = bytes(directory, at + 46, nameLength)
             var name = decodeName(rawName, utf8 = flags and 0x800 != 0)
 
+            var method = uint16(directory, at + 10)
+            var crc: Long? = uint32(directory, at + 16)
+            var lock: ArchiveLock? = null
+            if (flags and 1 != 0 && flags and 0x40 == 0 && method != AES) {
+                // Written before the checksum is known, an entry is checked against its time instead.
+                lock = ZipLegacyLock(directory.get(at + if (flags and 8 != 0) 13 else 19).toInt() and 0xFF)
+            }
+
             var extra = at + 46 + nameLength
             val extraEnd = extra + extraLength
             while (extra + 4 <= extraEnd) {
@@ -126,6 +137,11 @@ internal object RemoteZip {
                         if (compressed == UINT32_MAX) compressed = next()
                         if (offset == UINT32_MAX) offset = next()
                     }
+                    0x9901 -> if (length >= 7 && method == AES && directory.get(data + 4) in 1..3) {
+                        lock = ZipAesLock(directory.get(data + 4).toInt())
+                        method = uint16(directory, data + 5)
+                        if (uint16(directory, data) == 2) crc = null // has its own check
+                    }
                     0x7075 -> if (length > 5) name = String(bytes(directory, data + 5, length - 5), Charsets.UTF_8)
                 }
                 extra = data + length
@@ -133,8 +149,8 @@ internal object RemoteZip {
             if (size < 0 || compressed < 0 || offset < 0 || offset + shift + compressed > archiveSize) {
                 throw corrupt("Damaged .zip index")
             }
-            entries += ZipEntryInfo(name, offset + shift, compressed, size, uint16(directory, at + 10),
-                uint32(directory, at + 16), encrypted = flags and 1 != 0)
+            entries += ZipEntryInfo(name, offset + shift, compressed, size, method,
+                crc, encrypted = flags and 1 != 0, lock = lock)
             at = extraEnd + uint16(directory, at + 32)
         }
         return entries

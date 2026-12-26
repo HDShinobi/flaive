@@ -104,7 +104,8 @@ internal class ImportDownloader(
                 }
             }
         }
-        if (file.crc != null && file.crc != crc.value) {
+        if (!file.intact(crc.value)) {
+            if (file.doubtfulPassword) throw ArchiveLock.wrongPassword()
             throw ImportException(ImportException.CORRUPT, "The file inside the .zip is damaged")
         }
     }

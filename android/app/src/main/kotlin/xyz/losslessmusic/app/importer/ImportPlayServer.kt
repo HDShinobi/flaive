@@ -48,7 +48,10 @@ internal class ImportPlayServer(private val hosts: ImportHosts) {
     @Synchronized fun urlFor(spec: JSONObject, extension: String): String {
         if (engine == null) start()
         val id = ImportFile.idOf(spec)
-        files.getOrPut(id) { Entry(hosts.open(spec), contentType(extension)) }
+        val file = hosts.open(spec)
+        // The same song may come back with a corrected password.
+        if (files[id]?.file?.password != file.password) files.remove(id)
+        files.getOrPut(id) { Entry(file, contentType(extension)) }
         return "http://127.0.0.1:$port/$secret/$id.$extension"
     }
 

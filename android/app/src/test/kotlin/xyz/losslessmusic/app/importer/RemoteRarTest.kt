@@ -84,7 +84,7 @@ class RemoteRarTest {
     @Test fun `RAR 5 refuses passwords, damage, and too many files`() {
         fun code(bytes: ByteArray, limit: Int = 100) =
             assertThrows(ImportException::class.java) { RemoteRar.list(Memory(bytes), maxEntries = limit) }.code
-        assertEquals(ImportException.UNSUPPORTED, code(rar5(block5(4, 0, number(0)))))
+        assertEquals(ImportException.LOCKED, code(rar5(block5(4, 0, number(0)))))
         val good = rar5(file5("a.mp3", song), file5("b.mp3", song))
         assertEquals(ImportException.UNSUPPORTED, code(good, limit = 1))
         assertEquals(ImportException.CORRUPT, code(good.clone().also { it[30] = (it[30] + 1).toByte() }))

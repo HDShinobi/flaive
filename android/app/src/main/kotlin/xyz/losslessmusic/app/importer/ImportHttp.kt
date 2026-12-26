@@ -27,6 +27,9 @@ internal class ImportException(
         const val CORRUPT = "corrupt"
         const val EMPTY = "empty"
         const val STORAGE = "storage"
+        /** The archive itself needs a password; [PASSWORD] is about the page that shares it. */
+        const val LOCKED = "locked"
+        const val WRONG_PASSWORD = "wrong_password"
         const val CANCELLED = "cancelled"
     }
 }

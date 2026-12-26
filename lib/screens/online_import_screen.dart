@@ -125,6 +125,15 @@ class _OnlineImportScreenState extends ConsumerState<OnlineImportScreen> {
     }
   }
 
+  Future<void> _askPassword([String? albumId]) async {
+    final password = await showDialog<String>(
+      context: context,
+      builder: (_) => _PasswordDialog(shared: albumId != null),
+    );
+    if (password == null || !mounted) return;
+    await ref.read(onlineImportProvider.notifier).unlock(albumId, password);
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
@@ -200,7 +209,15 @@ class _OnlineImportScreenState extends ConsumerState<OnlineImportScreen> {
                 ),
               ),
               error: (error, _) => _Message(
-                icon: Icons.link_off,
+                icon: importNeedsPassword(error)
+                    ? Icons.lock_outline
+                    : Icons.link_off,
+                action: importNeedsPassword(error)
+                    ? FilledButton(
+                        onPressed: () => unawaited(_askPassword()),
+                        child: Text(t.importEnterPassword),
+                      )
+                    : null,
                 text:
                     importErrorText(t, onlineImportErrorCode(error)) ??
                     t.importErrorGeneric,
@@ -253,6 +270,7 @@ class _OnlineImportScreenState extends ConsumerState<OnlineImportScreen> {
             onDownload: _queueing
                 ? null
                 : () => unawaited(_downloadAlbums([album])),
+            onUnlock: () => unawaited(_askPassword(album.id)),
           );
         }
         return TrackTile(
@@ -384,12 +402,14 @@ class _AlbumHeader extends ConsumerStatefulWidget {
     required this.collapsed,
     required this.onToggle,
     required this.onDownload,
+    required this.onUnlock,
   });
 
   final ImportAlbum album;
   final bool collapsed;
   final VoidCallback onToggle;
   final VoidCallback? onDownload;
+  final VoidCallback onUnlock;
 
   @override
   ConsumerState<_AlbumHeader> createState() => _AlbumHeaderState();
@@ -419,7 +439,9 @@ class _AlbumHeaderState extends ConsumerState<_AlbumHeader> {
     final cs = Theme.of(context).colorScheme;
     final album = widget.album;
     final error = album.error;
-    final failed = error != null;
+    final locked = album.isLocked;
+    // A lock is no failure until a password was refused.
+    final failed = error != null && onlineImportErrorCode(error) != 'locked';
     final status = error != null
         ? importErrorText(t, onlineImportErrorCode(error)) ?? t.importErrorGeneric
         : switch (album.tracks) {
@@ -460,7 +482,13 @@ class _AlbumHeaderState extends ConsumerState<_AlbumHeader> {
                 widget.collapsed ? Icons.expand_more : Icons.expand_less,
                 color: cs.onSurfaceVariant,
               ),
-            if (failed)
+            if (locked)
+              TextButton.icon(
+                onPressed: widget.onUnlock,
+                icon: const Icon(Icons.lock_outline),
+                label: Text(t.importEnterPassword),
+              )
+            else if (failed)
               IconButton(
                 icon: const Icon(Icons.refresh),
                 tooltip: t.importAlbumRetry,
@@ -480,10 +508,11 @@ class _AlbumHeaderState extends ConsumerState<_AlbumHeader> {
 }
 
 class _Message extends StatelessWidget {
-  const _Message({required this.icon, required this.text});
+  const _Message({required this.icon, required this.text, this.action});
 
   final IconData icon;
   final String text;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -506,9 +535,66 @@ class _Message extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(color: cs.onSurfaceVariant),
             ),
+            if (action != null) ...[
+              const SizedBox(height: AppSpace.md),
+              action!,
+            ],
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Returns the password, or null when cancelled.
+class _PasswordDialog extends StatefulWidget {
+  const _PasswordDialog({required this.shared});
+
+  /// Whether other albums may open with the same password.
+  final bool shared;
+
+  @override
+  State<_PasswordDialog> createState() => _PasswordDialogState();
+}
+
+class _PasswordDialogState extends State<_PasswordDialog> {
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_password.text.isNotEmpty) Navigator.pop(context, _password.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(t.importEnterPassword),
+      // Shown as typed: it is mostly copied from the post that shares the link.
+      content: TextField(
+        controller: _password,
+        autofocus: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        decoration: InputDecoration(
+          hintText: t.importPasswordHint,
+          helperText: widget.shared ? t.importPasswordNote : null,
+          helperMaxLines: 2,
+        ),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+        ),
+        FilledButton(onPressed: _submit, child: Text(t.importUnlock)),
+      ],
     );
   }
 }

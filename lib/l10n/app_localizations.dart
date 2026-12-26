@@ -2948,6 +2948,42 @@ abstract class AppLocalizations {
   /// **'Links with a password are not supported.'**
   String get importErrorPassword;
 
+  /// No description provided for @importErrorLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'A password is needed to open this.'**
+  String get importErrorLocked;
+
+  /// No description provided for @importErrorWrongPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong password.'**
+  String get importErrorWrongPassword;
+
+  /// No description provided for @importEnterPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter password'**
+  String get importEnterPassword;
+
+  /// No description provided for @importPasswordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive password'**
+  String get importPasswordHint;
+
+  /// No description provided for @importPasswordNote.
+  ///
+  /// In en, this message translates to:
+  /// **'A correct password is also tried on the other albums.'**
+  String get importPasswordNote;
+
+  /// No description provided for @importUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get importUnlock;
+
   /// No description provided for @importErrorUnsupported.
   ///
   /// In en, this message translates to:

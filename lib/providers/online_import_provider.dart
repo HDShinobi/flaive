@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/installed_extension.dart';
@@ -41,6 +43,9 @@ class ImportAlbum {
 
   /// Why the archive could not be read.
   final Object? error;
+
+  /// Waiting for the right password.
+  bool get isLocked => error != null && importNeedsPassword(error!);
 
   ImportAlbum _with({OnlineImport? content, Object? error}) => ImportAlbum(
     id: id,
@@ -119,14 +124,38 @@ class OnlineImportNotifier extends AsyncNotifier<OnlineImport?> {
   @override
   OnlineImport? build() => null;
 
-  Future<void> resolve(String input) async {
+  /// The last password that worked: whoever shares several archives mostly
+  /// gives them the same one.
+  String? _password;
+  String _input = '';
+
+  /// Opens the locked archive [id], or the one behind the link itself when
+  /// [id] is null.
+  Future<void> unlock(String? id, String password) async {
+    if (id == null) return resolve(_input, password: password);
+    final album = _archive(id);
+    if (album == null) return;
+    _replace(album._with());
+    final result = await _read(album, password: password);
+    if (result.tracks == null || !ref.mounted) return;
+    for (final other in state.value?.archives ?? const <ImportAlbum>[]) {
+      if (other.isLocked) {
+        _replace(other._with());
+        unawaited(want(other.id));
+      }
+    }
+  }
+
+  Future<void> resolve(String input, {String? password}) async {
     final text = input.trim();
     if (text.isEmpty) return;
     final seq = ++_seq;
     _wanted.clear();
     _reads.clear();
+    _input = text;
+    _password = null;
     state = const AsyncLoading();
-    final result = await AsyncValue.guard(() => _resolve(text));
+    final result = await AsyncValue.guard(() => _resolve(text, password));
     if (ref.mounted && seq == _seq) state = result;
   }
 
@@ -173,7 +202,9 @@ class OnlineImportNotifier extends AsyncNotifier<OnlineImport?> {
     final queue = ref.read(downloadQueueProvider.notifier);
     var (added, downloaded, queued, failed) = (0, 0, 0, 0);
     for (final album in albums) {
-      final tracks = album.tracks ?? (await _read(album)).tracks;
+      // Reading a locked album again would spend a request to fail the same way.
+      final tracks =
+          album.tracks ?? (album.isLocked ? null : (await _read(album)).tracks);
       if (!ref.mounted) break;
       if (tracks == null) {
         failed++;
@@ -195,7 +226,7 @@ class OnlineImportNotifier extends AsyncNotifier<OnlineImport?> {
       state.value?.archives.where((e) => e.id == id).firstOrNull;
 
   /// The archive with its songs or its error; never throws.
-  Future<ImportAlbum> _read(ImportAlbum album) {
+  Future<ImportAlbum> _read(ImportAlbum album, {String? password}) {
     final known = _archive(album.id);
     if (known?.tracks != null) return Future.value(known);
     return _reads[album.id] ??= () async {
@@ -204,10 +235,19 @@ class OnlineImportNotifier extends AsyncNotifier<OnlineImport?> {
       try {
         final answer = await ref
             .read(backendBridgeProvider)
-            .openImportArchive(album.path, album.file);
+            .openImportArchive(album.path, {
+              ...album.file,
+              'password': ?(password ?? _password),
+            });
         result = album._with(content: _parse(answer));
+        if (seq == _seq && password != null) _password = password;
       } catch (e) {
-        result = album._with(error: e);
+        result = album._with(
+          // The user never typed the password that was only tried here.
+          error: password == null && onlineImportErrorCode(e) == 'wrong_password'
+              ? const OnlineImportFailure('locked')
+              : e,
+        );
       }
       if (ref.mounted && seq == _seq) {
         _reads.remove(album.id);
@@ -234,10 +274,10 @@ class OnlineImportNotifier extends AsyncNotifier<OnlineImport?> {
     );
   }
 
-  Future<OnlineImport> _resolve(String text) async {
+  Future<OnlineImport> _resolve(String text, String? password) async {
     final answer = await ref
         .read(backendBridgeProvider)
-        .resolveImport(firstWebLink(text) ?? text);
+        .resolveImport(firstWebLink(text) ?? text, password: password);
     final forward = answer['forward_url']?.toString();
     return forward != null ? _fromExtension(forward) : _parse(answer);
   }
@@ -288,6 +328,10 @@ final onlineImportProvider =
     AsyncNotifierProvider<OnlineImportNotifier, OnlineImport?>(
       OnlineImportNotifier.new,
     );
+
+/// Whether [error] goes away once the archive's password is known.
+bool importNeedsPassword(Object error) =>
+    const {'locked', 'wrong_password'}.contains(onlineImportErrorCode(error));
 
 /// The code `importErrorText` explains, or null for an unexpected error.
 String? onlineImportErrorCode(Object error) =>

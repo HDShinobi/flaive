@@ -22,12 +22,24 @@ class _Bridge extends BackendBridge {
     String path, Map<String, dynamic> file,
   ) async {
     opened.add(path);
-    return answers[path]!;
+    return _locked(path, file['password'] as String?) ?? answers[path]!;
   }
 
   @override
-  Future<Map<String, dynamic>> resolveImport(String input) async =>
-      answers[input]!;
+  Future<Map<String, dynamic>> resolveImport(
+    String input, {
+    String? password,
+  }) async => _locked(input, password) ?? answers[input]!;
+
+  /// The password of each locked link or archive.
+  final passwords = <String, String>{};
+
+  Map<String, dynamic>? _locked(String key, String? password) =>
+      switch (passwords[key]) {
+        null => null,
+        final right when right == password => null,
+        _ => {'error_code': password == null ? 'locked' : 'wrong_password'},
+      };
 
   @override
   Future<Map<String, dynamic>?> handleUrl(String url) async {
@@ -105,8 +117,9 @@ void main() {
     Map<String, Map<String, dynamic>> answers, {
     String? input,
     List<InstalledExtension> extensions = const [],
+    Map<String, String> passwords = const {},
   }) async {
-    final bridge = _Bridge(answers);
+    final bridge = _Bridge(answers)..passwords.addAll(passwords);
     final queue = _Queue();
     await tester.pumpWidget(ProviderScope(
       overrides: [
@@ -218,6 +231,56 @@ void main() {
     expect(bridge.opened.toSet(), hasLength(30));
     expect(bridge.opened, hasLength(30));
     expect(queue.added, hasLength(60));
+  });
+
+  Future<void> enterPassword(WidgetTester tester, String password) async {
+    await tester.enterText(find.widgetWithText(TextField, 'Mật khẩu giải nén'), password);
+    await tester.tap(find.text('Mở'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('asks for one password and tries it on the other albums', (tester) async {
+    final (bridge, queue) = await pump(tester, {
+      '1234-5678': folder(3),
+      for (var i = 1; i <= 3; i++)
+        'Tuyển tập/Đĩa $i.zip': {'title': 'Đĩa $i', 'tracks': [_song(i)]},
+    }, input: '1234-5678', passwords: {
+      'Tuyển tập/Đĩa 1.zip': 'đúng', 'Tuyển tập/Đĩa 2.zip': 'đúng',
+      'Tuyển tập/Đĩa 3.zip': 'khác',
+    });
+    expect(find.text('Cần mật khẩu để mở.'), findsNWidgets(3));
+    final reads = bridge.opened.length;
+    await tester.tap(find.text('Tải tất cả'));
+    await tester.pumpAndSettle();
+    expect(bridge.opened, hasLength(reads), reason: 'no request without a password');
+
+    await tester.tap(find.text('Nhập mật khẩu').first);
+    await tester.pumpAndSettle();
+    await enterPassword(tester, 'sai');
+    expect(find.text('Sai mật khẩu.'), findsOneWidget);
+
+    await tester.tap(find.text('Nhập mật khẩu').first);
+    await tester.pumpAndSettle();
+    await enterPassword(tester, 'đúng');
+    expect(find.text('Bài 1'), findsOneWidget);
+    expect(find.text('Bài 2'), findsOneWidget);
+    expect(find.text('Cần mật khẩu để mở.'), findsOneWidget); // has its own
+    await tester.tap(find.text('Tải album').first);
+    await tester.pumpAndSettle();
+    expect(queue.added.map((e) => e.id), ['import-1']);
+  });
+
+  testWidgets('asks for the password of a single archive', (tester) async {
+    await pump(tester, {'1234-5678': album},
+        input: '1234-5678', passwords: {'1234-5678': 'đúng'});
+    await tester.tap(find.text('Nhập mật khẩu'));
+    await tester.pumpAndSettle();
+    await enterPassword(tester, 'sai');
+    expect(find.text('Sai mật khẩu.'), findsOneWidget);
+    await tester.tap(find.text('Nhập mật khẩu'));
+    await tester.pumpAndSettle();
+    await enterPassword(tester, 'đúng');
+    expect(find.text('Bài 1'), findsOneWidget);
   });
 
   testWidgets('hands Archive.org links to its source', (tester) async {

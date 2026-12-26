@@ -21,11 +21,13 @@ internal object RemoteRar {
     private val SIGNATURE4 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00)
     private val SIGNATURE5 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00)
 
-    fun list(file: RemoteFile, cancel: ImportCancel? = null, maxEntries: Int = RemoteZip.MAX_ENTRIES): List<ZipEntryInfo> {
+    fun list(
+        file: RemoteFile, cancel: ImportCancel? = null, maxEntries: Int = RemoteZip.MAX_ENTRIES, password: String? = null,
+    ): List<ZipEntryInfo> {
         val source = Source(file, file.requireSize(cancel), cancel)
         return try {
             when {
-                source.startsWith(SIGNATURE5) -> list5(source, maxEntries)
+                source.startsWith(SIGNATURE5) -> list5(source, maxEntries, password)
                 source.startsWith(SIGNATURE4) -> list4(source, maxEntries)
                 else -> throw corrupt()
             }
@@ -36,13 +38,16 @@ internal object RemoteRar {
 
     // ------------------------------------------------------------ RAR 5
 
-    private fun list5(source: Source, maxEntries: Int): List<ZipEntryInfo> {
+    private fun list5(source: Source, maxEntries: Int, password: String?): List<ZipEntryInfo> {
         val entries = ArrayList<ZipEntryInfo>()
         var copies = emptyMap<Long, ByteArray>()
+        var checkedPassword = false
+        var secrets: Rar5Lock.Secrets? = null // set once even the file names turn out to be encrypted
         var headers = 0L
         var at = SIGNATURE5.size.toLong()
         while (at < source.size) {
-            val header = copies[at] ?: header5(source, at)
+            val locked = secrets?.let { lockedHeader5(source, at, it, checkedPassword) }
+            val header = locked?.first ?: copies[at] ?: header5(source, at)
             headers += header.size
             if (headers > MAX_HEADERS) throw tooMany()
             val total = header.size
@@ -52,15 +57,22 @@ internal object RemoteRar {
             val flags = fields.number().toInt()
             val extra = if (flags and 0x01 != 0) fields.number() else 0
             val packed = if (flags and 0x02 != 0) fields.number() else 0
-            val data = at + total
+            val data = at + (locked?.second ?: total)
             if (extra !in 0..length || packed < 0 || packed > source.size - data) throw corrupt()
             when (type) {
-                1 -> copies = quickOpen(source, at, header, total - extra.toInt())
+                1 -> if (secrets == null) copies = quickOpen(source, at, header, total - extra.toInt())
                 2 -> {
                     room(entries, maxEntries)
                     entries += file5(fields, flags, data, packed, header, total - extra.toInt())
                 }
-                4 -> throw ImportException(ImportException.UNSUPPORTED, "This .rar needs a password")
+                4 -> {
+                    if (password == null) throw ImportException(ImportException.LOCKED, "This .rar needs a password")
+                    fields.number() // version
+                    val checked = fields.number() and 1L != 0L
+                    val key = key5(fields, checked) { }
+                    secrets = key.secrets(password)
+                    checkedPassword = checked
+                }
                 5 -> return entries
             }
             at = data + packed
@@ -73,6 +85,30 @@ internal object RemoteRar {
         val length = prefix.number()
         if (length !in 1..MAX_HEADER) throw corrupt()
         return source.read(at, prefix.at + length.toInt()).also { if (!intact(it)) throw corrupt() }
+    }
+
+    /** An encrypted header and how much room it takes in the archive, its own starting value included. */
+    private fun lockedHeader5(source: Source, at: Long, secrets: Rar5Lock.Secrets, checked: Boolean): Pair<ByteArray, Int> {
+        val iv = source.read(at, 16)
+        fun plain(size: Int) = Rar5Lock.cipher(secrets.aes, iv).doFinal(source.read(at + 16, size))
+        // Without a stored check, a wrong password shows only here.
+        fun unreadable() = if (checked) corrupt() else ArchiveLock.wrongPassword()
+        val prefix = Fields(plain(16), 4)
+        val length = prefix.number()
+        if (length !in 1..MAX_HEADER || length + 16 > source.size - at) throw unreadable()
+        val size = prefix.at + length.toInt()
+        val padded = (size + 15) / 16 * 16
+        val header = plain(padded).copyOf(size)
+        if (!intact(header)) throw unreadable()
+        return header to 16 + padded
+    }
+
+    /** [between] reads what a file record keeps between salt and check. */
+    private fun key5(fields: Fields, checked: Boolean, between: () -> Unit): Rar5Lock.Key {
+        val count = fields.bytes(1)[0].toInt() and 0xFF
+        val salt = fields.bytes(16)
+        between()
+        return Rar5Lock.Key(salt, count, if (checked) fields.bytes(12) else null)
     }
 
     private fun intact(header: ByteArray) =
@@ -135,15 +171,29 @@ internal object RemoteRar {
         val name = String(fields.bytes(fields.number().also { if (it > MAX_NAME) throw corrupt() }), Charsets.UTF_8)
 
         var encrypted = false
+        var lock: ArchiveLock? = null
         val extra = Fields(header, extraStart)
         while (extra.at < header.size) {
             val next = extra.end()
-            if (extra.number() == 1L) encrypted = true
+            if (extra.number() == 1L) {
+                encrypted = true
+                // A record too short for its key leaves the song unreadable, not the whole list.
+                if (extra.number() == 0L && next - extra.at >= 34) {
+                    val how = extra.number()
+                    val checked = how and 1L != 0L
+                    if (next - extra.at >= if (checked) 45 else 33) {
+                        var iv = ByteArray(0)
+                        val key = key5(extra, checked) { iv = extra.bytes(16) }
+                        lock = Rar5Lock(key, iv, keyedCrc = how and 2L != 0L)
+                    }
+                }
+            }
             extra.at = next
         }
         val split = flags and 0x18 != 0
-        val stored = method == 0 && !split && fileFlags and 0x08 == 0 && size == packed
-        return entry(name, data, packed, size, stored, crc, encrypted, folder = fileFlags and 0x01 != 0)
+        val stored = method == 0 && !split && fileFlags and 0x08 == 0 &&
+            packed == if (encrypted) (size + 15) / 16 * 16 else size
+        return entry(name, data, packed, size, stored, crc, encrypted, folder = fileFlags and 0x01 != 0, lock)
     }
 
     // ------------------------------------------------------------ RAR 1.5 to 4
@@ -226,8 +276,9 @@ internal object RemoteRar {
 
     private fun entry(
         name: String, data: Long, packed: Long, size: Long, stored: Boolean, crc: Long?, encrypted: Boolean, folder: Boolean,
+        lock: ArchiveLock? = null,
     ) = ZipEntryInfo(if (folder) "$name/" else name, data, packed, size,
-        if (stored) ZipEntryInfo.STORED else UNSUPPORTED_METHOD, crc, encrypted, atData = true)
+        if (stored) ZipEntryInfo.STORED else UNSUPPORTED_METHOD, crc, encrypted, atData = true, lock = lock)
 
     private fun room(entries: List<ZipEntryInfo>, maxEntries: Int) {
         if (entries.size >= maxEntries) throw tooMany()

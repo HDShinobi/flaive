@@ -24,7 +24,7 @@ internal object OnlineImports {
         runCatching { JSONObject(requestJson).optJSONObject("import_source") != null }.getOrDefault(false)
 
     /** The song list, or `{error_code, error}` for a failure the screen explains. */
-    fun resolve(input: String): String = answer { resolver.resolve(input) }
+    fun resolve(input: String, password: String?): String = answer { resolver.resolve(input, password) }
 
     /** Like [resolve], for one of the `archives` it listed. */
     fun openArchive(path: String, fileJson: String): String = answer { resolver.openArchive(path, JSONObject(fileJson)) }

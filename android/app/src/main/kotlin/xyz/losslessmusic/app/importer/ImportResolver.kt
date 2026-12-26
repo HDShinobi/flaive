@@ -39,13 +39,14 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
         }
     }
 
-    fun resolve(input: String): JSONObject {
+    /** [password] opens an archive that the link itself points to. */
+    fun resolve(input: String, password: String? = null): JSONObject {
         val link = ImportLink.parse(input)
             ?: throw ImportException(ImportException.UNSUPPORTED, "Not a supported link or code")
-        return resolve(if (link is ImportLink.DowncodeCode) decode(link.code) else link)
+        return resolve(if (link is ImportLink.DowncodeCode) decode(link.code) else link, password)
     }
 
-    /** The songs of one entry of `archives` in an earlier answer. */
+    /** The songs of one entry of `archives` in an earlier answer; [spec] may also hold a `password`. */
     fun openArchive(path: String, spec: JSONObject): JSONObject {
         val inside = unpack(Found(path, spec))
         return describe(Listing(path.substringAfterLast('/').substringBeforeLast('.'), inside.files, inside.skipped), root = false)
@@ -63,15 +64,15 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
             ?: throw ImportException(ImportException.UNSUPPORTED, "This code points to a site that is not supported")
     }
 
-    private fun resolve(link: ImportLink): JSONObject = when (link) {
+    private fun resolve(link: ImportLink, password: String?): JSONObject = when (link) {
         is ImportLink.ArchiveLink -> JSONObject().put("forward_url", link.url)
-        is ImportLink.TransferLink -> describe(transfer(link.xh))
-        is ImportLink.DriveFolderLink -> describe(driveFolder(link.id, link.resourceKey))
+        is ImportLink.TransferLink -> describe(transfer(link.xh, password))
+        is ImportLink.DriveFolderLink -> describe(driveFolder(link.id, link.resourceKey, password))
         is ImportLink.DriveFileLink -> describe(try {
-            driveFile(link.id, link.resourceKey)
+            driveFile(link.id, link.resourceKey, password)
         } catch (e: ImportException) {
             if (!link.maybeFolder || e.transient) throw e
-            driveFolder(link.id, link.resourceKey)
+            driveFolder(link.id, link.resourceKey, password)
         })
         is ImportLink.DowncodeCode -> error("resolved by the caller")
     }
@@ -81,14 +82,14 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
     private fun driveSpec(id: String, resourceKey: String?) =
         JSONObject().put("type", "drive").put("id", id).apply { resourceKey?.let { put("resource_key", it) } }
 
-    private fun driveFile(id: String, resourceKey: String?): Listing {
+    private fun driveFile(id: String, resourceKey: String?, password: String?): Listing {
         val file = DriveFile(hosts.http, hosts.endpoints, id, resourceKey)
         val size = file.requireSize()
         val name = file.name?.ifEmpty { null } ?: "$id.zip"
-        return single(name, driveSpec(id, resourceKey).put("size", size), file)
+        return single(name, driveSpec(id, resourceKey).put("size", size).put("password", password), file)
     }
 
-    private fun driveFolder(id: String, resourceKey: String?): Listing {
+    private fun driveFolder(id: String, resourceKey: String?, password: String?): Listing {
         val limits = Limits()
         val found = ArrayList<Found>()
         val archives = ArrayList<Found>()
@@ -110,10 +111,10 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
             }
         }
         visit(id, resourceKey, "", 0)
-        return listing(title, found, archives, limits)
+        return listing(title, found, archives, limits, password)
     }
 
-    private fun transfer(xh: String): Listing {
+    private fun transfer(xh: String, password: String?): Listing {
         val transfer = hosts.transfers.list(xh)
         val byHandle = transfer.nodes.associateBy { it.handle }
         val limits = Limits()
@@ -131,14 +132,15 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
                 .put("key", node.key).put("size", node.size)
             add(found, archives, (folders + segment(node.name)).joinToString("/"), spec, limits)
         }
-        return listing(transfer.title, found, archives, limits)
+        return listing(transfer.title, found, archives, limits, password)
     }
 
     /** A lone archive is what the link is about, so it is opened right away. */
-    private fun listing(title: String, found: List<Found>, archives: List<Found>, limits: Limits): Listing {
+    private fun listing(title: String, found: List<Found>, archives: List<Found>, limits: Limits,
+                        password: String?): Listing {
         val lone = archives.singleOrNull()?.takeIf { found.none { file -> extensionOf(file.path) in AUDIO } }
             ?: return Listing(title, found, limits.skipped, archives)
-        val inside = unpack(lone)
+        val inside = unpack(Found(lone.path, lone.spec.put("password", password)))
         return Listing(title, found + inside.files, limits.skipped + inside.skipped)
     }
 
@@ -157,13 +159,22 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
     }
 
     private fun archive(name: String, spec: JSONObject, file: RemoteFile, limits: Limits): Listing {
-        val all = if (extensionOf(name) == "rar") RemoteRar.list(file, maxEntries = limits.entries)
+        val password = spec.optString("password").ifEmpty { null }
+        val all = if (extensionOf(name) == "rar") RemoteRar.list(file, maxEntries = limits.entries, password = password)
             else RemoteZip.list(file, maxEntries = limits.entries)
         limits.entries -= all.size
         limits.charge(all.sumOf { it.name.length.toLong() })
         // Listing it revealed the size, which a Drive folder does not tell.
-        val sized = JSONObject(spec.toString()).put("size", file.size).toString()
+        val sized = JSONObject(spec.toString()).put("size", file.size).apply { remove("password") }.toString()
+        fun describe(entry: ZipEntryInfo) = JSONObject(sized).put("zip", JSONObject()
+            .put("offset", entry.headerOffset).put("compressed", entry.compressedSize)
+            .put("size", entry.size).put("method", entry.method).put("crc", entry.crc)
+            .put("lock", entry.lock?.toJson()).apply { if (entry.atData) put("at_data", true) })
+            .apply { if (entry.lock != null) put("password", password) }
         val entries = all.filter { !it.name.endsWith('/') }
+        // Tell a wrong password now, not after hundreds of megabytes.
+        entries.firstOrNull { it.readable && it.lock != null && extensionOf(it.name) in AUDIO }
+            ?.let { ImportFile(file, describe(it)).unlock() }
         val found = ArrayList<Found>()
         var locked = 0
         for (entry in entries) {
@@ -171,14 +182,11 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
             val path = entry.name.replace('\\', '/').split('/')
                 .filter { it.isNotBlank() && it != "." && it != ".." }.joinToString("/")
             if (!isMedia(path)) continue
-            if (!entry.readable) {
+            if (!entry.readable || entry.lock != null && password == null) {
                 if (extensionOf(path) in AUDIO) locked++ // a picture is no loss worth reporting
                 continue
             }
-            found += Found(path, JSONObject(sized).put("zip", JSONObject()
-                .put("offset", entry.headerOffset).put("compressed", entry.compressedSize)
-                .put("size", entry.size).put("method", entry.method).put("crc", entry.crc)
-                .apply { if (entry.atData) put("at_data", true) }))
+            found += Found(path, describe(entry))
         }
         if (locked > 0 && found.none { extensionOf(it.path) in AUDIO }) {
             throw ImportException(ImportException.UNSUPPORTED, "This archive is encrypted or its songs are compressed in an unsupported way")

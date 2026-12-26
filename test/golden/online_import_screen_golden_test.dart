@@ -71,6 +71,7 @@ void main() {
                     importSource: {'file': {'size': 62400000}}),
               ]),
               ImportAlbum(id: 'b', title: 'Đĩa hai', error: OnlineImportFailure('quota')),
+              ImportAlbum(id: 'c', title: 'Đĩa ba', error: OnlineImportFailure('locked')),
             ]),
           ),
         ])

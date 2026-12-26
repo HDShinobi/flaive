@@ -358,7 +358,7 @@ class MainActivity : FlutterActivity() {
             true to null
         }
         "getMediaServerStatus" -> true to rustDlna(applicationContext).statusJson()
-        "resolveImport" -> true to OnlineImports.resolve(call.argument<String>("input")!!)
+        "resolveImport" -> true to OnlineImports.resolve(call.argument<String>("input")!!, call.argument<String>("password"))
         "openImportArchive" -> true to
             OnlineImports.openArchive(call.argument<String>("path")!!, call.argument<String>("file")!!)
         "handleUrl" -> true to Engines.current.handleUrl(call.argument<String>("url")!!)

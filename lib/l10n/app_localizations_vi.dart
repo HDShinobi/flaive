@@ -1579,6 +1579,25 @@ class AppLocalizationsVi extends AppLocalizations {
   String get importErrorPassword => 'Chưa hỗ trợ link có mật khẩu.';
 
   @override
+  String get importErrorLocked => 'Cần mật khẩu để mở.';
+
+  @override
+  String get importErrorWrongPassword => 'Sai mật khẩu.';
+
+  @override
+  String get importEnterPassword => 'Nhập mật khẩu';
+
+  @override
+  String get importPasswordHint => 'Mật khẩu giải nén';
+
+  @override
+  String get importPasswordNote =>
+      'Mật khẩu đúng sẽ được thử cho các album còn lại.';
+
+  @override
+  String get importUnlock => 'Mở';
+
+  @override
   String get importErrorUnsupported => 'Chưa hỗ trợ loại link hoặc file này.';
 
   @override

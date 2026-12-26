@@ -210,13 +210,21 @@ class BackendBridge {
   /// `tracks`, `cover_url`, `skipped`, and `archives` whose songs
   /// [openImportArchive] lists; or `forward_url` for a link an extension
   /// handles; or `error_code` and `error`.
-  Future<Map<String, dynamic>> resolveImport(String input) async {
-    final raw = await _c.invokeMethod<String>('resolveImport', {'input': input});
+  ///
+  /// [password] opens an archive the link itself points to.
+  Future<Map<String, dynamic>> resolveImport(
+    String input, {
+    String? password,
+  }) async {
+    final raw = await _c.invokeMethod<String>('resolveImport', {
+      'input': input,
+      'password': password,
+    });
     return Map<String, dynamic>.from(jsonDecode(raw!) as Map);
   }
 
   /// The songs of one of the `archives` that [resolveImport] named, in the
-  /// same shape.
+  /// same shape. [file] may also hold a `password`.
   Future<Map<String, dynamic>> openImportArchive(
     String path,
     Map<String, dynamic> file,

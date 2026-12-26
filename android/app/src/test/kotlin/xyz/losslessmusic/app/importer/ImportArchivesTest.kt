@@ -61,8 +61,9 @@ class ImportArchivesTest {
         root.deleteRecursively()
     }
 
-    private fun sources(): List<JSONObject> {
-        val found = ImportResolver(hosts) { _, _ -> null }.resolve("https://drive.google.com/file/d/album-file-01/view")
+    private fun sources(password: String? = null): List<JSONObject> {
+        val found = ImportResolver(hosts) { _, _ -> null }
+            .resolve("https://drive.google.com/file/d/album-file-01/view", password)
         requests.clear()
         return found.getJSONArray("tracks").let { list -> List(list.length()) { list.getJSONObject(it).getJSONObject("import_source") } }
     }
@@ -88,6 +89,31 @@ class ImportArchivesTest {
         assertSaved(results)
         assertEquals(listOf("bytes=0-"), requests)
         assertEquals("the archive goes once its songs are out", 0, kept.listFiles()!!.size)
+    }
+
+    @Test fun `an encrypted album is fetched once, and kept when a password turns out wrong`() {
+        val song = ByteArray(70_001) { (it % 251).toByte() }
+        for (kind in listOf("aes256-store", "aes256-deflate", "legacy-store", "legacy-crc-deflate")) {
+            archive = javaClass.getResourceAsStream("/importer/zip-$kind.zip")!!.readBytes()
+            val source = sources("mật khẩu").single()
+            val again = List(3) { source } // the archive holds one song; three make it worth fetching whole
+            fun saveAll(archives: ImportArchives) = again.mapIndexed { index, one ->
+                ImportDownloader(hosts, 1, archives).download(JSONObject()
+                    .put("output_dir", "$root/$kind-$index").put("import_source", one), ImportCancel()) { _, _ -> }
+            }
+            val wrong = JSONObject(source.toString()).apply { getJSONObject("file").put("password", "sai") }
+            val archives = archives().apply { plan(again + wrong) }
+            assertEquals(kind, "import_wrong_password", download(archives, wrong).getString("error_type"))
+            assertEquals("$kind: a new password needs no new download", 1, kept.listFiles()!!.size)
+            saveAll(archives)
+
+            for (result in saveAll(archives().apply { plan(again) })) {
+                assertTrue("$kind: $result", result.getBoolean("success"))
+                assertArrayEquals(kind, song, File(result.getString("file_path")).readBytes())
+            }
+            assertEquals(kind, listOf("bytes=0-"), requests)
+            assertEquals(kind, 0, kept.listFiles()!!.size)
+        }
     }
 
     @Test fun `one or two songs are fetched alone`() {

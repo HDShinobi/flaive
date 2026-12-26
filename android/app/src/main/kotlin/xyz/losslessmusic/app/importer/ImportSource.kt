@@ -26,32 +26,51 @@ internal class ImportHosts(val http: ImportHttp = ImportHttp(), val endpoints: I
  * The description is plain JSON so queued and failed downloads survive a restart.
  */
 internal class ImportFile(private val remote: RemoteFile, spec: JSONObject) {
-    private class Zip(val header: Long, val compressed: Long, val size: Long, val method: Int, val crc: Long?)
+    private class Zip(val header: Long, val compressed: Long, val size: Long, val method: Int, val crc: Long?,
+                      val lock: ArchiveLock?)
 
     private val zip = spec.optJSONObject("zip")?.let {
         Zip(it.getLong("offset"), it.getLong("compressed"), it.getLong("size"), it.getInt("method"),
-            if (it.has("crc")) it.getLong("crc") else null)
+            if (it.has("crc")) it.getLong("crc") else null, it.optJSONObject("lock")?.let(ArchiveLock::fromJson))
     }
     @Volatile private var dataOffset = zip?.header?.takeIf { spec.getJSONObject("zip").optBoolean("at_data") } ?: -1L
 
     val type: String = spec.optString("type")
 
-    /** CRC-32 of the content, known for archive entries only. */
-    val crc: Long? get() = zip?.crc
+    val password: String? = spec.optString("password").ifEmpty { null }
+    @Volatile private var unlocked: UnlockedEntry? = null
+
+    /** Whether content with this CRC-32 is what the archive holds. True for files outside of one. */
+    fun intact(crc: Long): Boolean = zip?.crc == null || zip.crc == (unlocked?.storedCrc(crc) ?: crc)
+
+    /** A failed check may come from a password that only looked right. */
+    val doubtfulPassword: Boolean get() = unlocked?.weakCheck == true
+
+    /** Fails when the password of an encrypted entry is missing or wrong. */
+    fun unlock(cancel: ImportCancel? = null): UnlockedEntry? {
+        val lock = zip?.lock ?: return null
+        return unlocked ?: lock.unlock(
+            password ?: throw ImportException(ImportException.LOCKED, "This archive needs a password"), zip.compressed,
+        ) { offset, length -> remote.open(start(zip, cancel) + offset, length, cancel) }.also { unlocked = it }
+    }
+
+    private fun start(entry: Zip, cancel: ImportCancel?): Long = dataOffset.takeIf { it >= 0 }
+        ?: RemoteZip.dataOffset(remote, entry.header, cancel).also { dataOffset = it }
 
     fun size(cancel: ImportCancel? = null): Long = zip?.size ?: remote.requireSize(cancel)
 
     fun open(offset: Long, cancel: ImportCancel? = null): InputStream {
         val entry = zip ?: return remote.open(offset, cancel = cancel)
         if (offset >= entry.size) return ByteArray(0).inputStream()
-        val start = dataOffset.takeIf { it >= 0 }
-            ?: RemoteZip.dataOffset(remote, entry.header, cancel).also { dataOffset = it }
+        val start = start(entry, cancel)
+        val content = unlock(cancel)
         if (entry.method == ZipEntryInfo.STORED) {
-            val left = entry.compressed - offset
-            return LimitedStream(remote.open(start + offset, left, cancel), left)
+            val left = (if (content == null) entry.compressed else entry.size) - offset
+            return LimitedStream(content?.open(offset) ?: remote.open(start + offset, left, cancel), left)
         }
         // Compressed data has no entry points: unpack from the start and drop what comes before.
-        val packed = LimitedStream(remote.open(start, entry.compressed, cancel), entry.compressed)
+        val packed = LimitedStream(content?.open(0) ?: remote.open(start, entry.compressed, cancel),
+            entry.lock?.contentSize(entry.compressed) ?: entry.compressed)
         val unpacked = LimitedStream(RawInflateStream(packed), entry.size)
         try {
             val buffer = ByteArray(64 * 1024)
