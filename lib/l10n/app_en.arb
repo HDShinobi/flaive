@@ -821,6 +821,8 @@
   "whatsNewCancelBody": "Cancel a song and it stops at once, ready to download again.",
   "whatsNewSourcesTitle": "Works with the latest sources",
   "whatsNewSourcesBody": "Open Settings › Sources & Extensions to update the ones you use.",
+  "whatsNewAlbumsTitle": "Download whole albums from links",
+  "whatsNewAlbumsBody": "Password-protected archives work too.",
   "whatsNewFixes": "Bug fixes and better stability.",
   "trackRedownload": "Download again",
   "albumMinutes": "{count} min",

@@ -1665,6 +1665,12 @@ class AppLocalizationsVi extends AppLocalizations {
       'Mở Cài đặt › Nguồn & Extension để cập nhật nguồn đang dùng.';
 
   @override
+  String get whatsNewAlbumsTitle => 'Tải cả album từ link';
+
+  @override
+  String get whatsNewAlbumsBody => 'Mở được cả file nén có mật khẩu.';
+
+  @override
   String get whatsNewFixes => 'Sửa lỗi và chạy ổn định hơn.';
 
   @override

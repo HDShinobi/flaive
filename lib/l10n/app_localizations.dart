@@ -3098,6 +3098,18 @@ abstract class AppLocalizations {
   /// **'Open Settings › Sources & Extensions to update the ones you use.'**
   String get whatsNewSourcesBody;
 
+  /// No description provided for @whatsNewAlbumsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Download whole albums from links'**
+  String get whatsNewAlbumsTitle;
+
+  /// No description provided for @whatsNewAlbumsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Password-protected archives work too.'**
+  String get whatsNewAlbumsBody;
+
   /// No description provided for @whatsNewFixes.
   ///
   /// In en, this message translates to:

@@ -1709,6 +1709,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Open Settings › Sources & Extensions to update the ones you use.';
 
   @override
+  String get whatsNewAlbumsTitle => 'Download whole albums from links';
+
+  @override
+  String get whatsNewAlbumsBody => 'Password-protected archives work too.';
+
+  @override
   String get whatsNewFixes => 'Bug fixes and better stability.';
 
   @override

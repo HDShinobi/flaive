@@ -75,6 +75,17 @@ final List<WhatsNewEntry> whatsNewEntries = [
     ],
     extraLine: (t) => t.whatsNewFixes,
   ),
+  WhatsNewEntry(
+    version: '1.0.1',
+    cards: [
+      WhatsNewCard(
+        icon: Icons.folder_zip_outlined,
+        title: (t) => t.whatsNewAlbumsTitle,
+        body: (t) => t.whatsNewAlbumsBody,
+      ),
+    ],
+    extraLine: (t) => t.whatsNewFixes,
+  ),
 ];
 
 const Set<String> whatsNewBugFixOnly = {'0.15.0'};

@@ -777,6 +777,8 @@
   "whatsNewCancelBody": "Bấm huỷ là bài dừng ngay và nằm chờ để bạn tải lại.",
   "whatsNewSourcesTitle": "Dùng được các nguồn mới nhất",
   "whatsNewSourcesBody": "Mở Cài đặt › Nguồn & Extension để cập nhật nguồn đang dùng.",
+  "whatsNewAlbumsTitle": "Tải cả album từ link",
+  "whatsNewAlbumsBody": "Mở được cả file nén có mật khẩu.",
   "whatsNewFixes": "Sửa lỗi và chạy ổn định hơn.",
   "trackRedownload": "Tải lại",
   "albumMinutes": "{count} phút",
