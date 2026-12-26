@@ -744,6 +744,7 @@
   "importErrorPassword": "Chưa hỗ trợ link có mật khẩu.",
   "importErrorUnsupported": "Chưa hỗ trợ loại link hoặc file này.",
   "importErrorCorrupt": "File bị hỏng hoặc không đầy đủ.",
+  "importErrorStorage": "Máy không đủ chỗ trống để tải và giải nén album này.",
   "importErrorEmpty": "Không tìm thấy bài hát nào.",
   "importErrorNeedsArchive": "Hãy cài nguồn Archive.org trong Cài đặt để mở link này.",
   "importSongCount": "{count} bài",

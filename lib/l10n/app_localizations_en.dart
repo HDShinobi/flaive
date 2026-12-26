@@ -1585,6 +1585,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importErrorCorrupt => 'The file is damaged or incomplete.';
 
   @override
+  String get importErrorStorage =>
+      'Not enough free space to download and unpack this album.';
+
+  @override
   String get importErrorEmpty => 'No songs found here.';
 
   @override

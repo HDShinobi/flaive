@@ -67,6 +67,7 @@ String? importErrorText(AppLocalizations t, String? code) =>
       'unsupported' => t.importErrorUnsupported,
       'corrupt' => t.importErrorCorrupt,
       'empty' => t.importErrorEmpty,
+      'storage' => t.importErrorStorage,
       'needs_archive' => t.importErrorNeedsArchive,
       _ => null,
     };

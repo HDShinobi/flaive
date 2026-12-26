@@ -135,6 +135,8 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
             else RemoteZip.list(file, maxEntries = limits.entries)
         limits.entries -= all.size
         limits.charge(all.sumOf { it.name.length.toLong() })
+        // Listing it revealed the size, which a Drive folder does not tell.
+        val sized = JSONObject(spec.toString()).put("size", file.size).toString()
         val entries = all.filter { !it.name.endsWith('/') }
         val found = ArrayList<Found>()
         var locked = 0
@@ -147,7 +149,7 @@ internal class ImportResolver(private val hosts: ImportHosts, private val playUr
                 if (extensionOf(path) in AUDIO) locked++ // a picture is no loss worth reporting
                 continue
             }
-            found += Found(path, JSONObject(spec.toString()).put("zip", JSONObject()
+            found += Found(path, JSONObject(sized).put("zip", JSONObject()
                 .put("offset", entry.headerOffset).put("compressed", entry.compressedSize)
                 .put("size", entry.size).put("method", entry.method).put("crc", entry.crc)
                 .apply { if (entry.atData) put("at_data", true) }))

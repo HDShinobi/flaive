@@ -2930,6 +2930,12 @@ abstract class AppLocalizations {
   /// **'The file is damaged or incomplete.'**
   String get importErrorCorrupt;
 
+  /// No description provided for @importErrorStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough free space to download and unpack this album.'**
+  String get importErrorStorage;
+
   /// No description provided for @importErrorEmpty.
   ///
   /// In en, this message translates to:

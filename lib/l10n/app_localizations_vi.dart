@@ -1566,6 +1566,10 @@ class AppLocalizationsVi extends AppLocalizations {
   String get importErrorCorrupt => 'File bị hỏng hoặc không đầy đủ.';
 
   @override
+  String get importErrorStorage =>
+      'Máy không đủ chỗ trống để tải và giải nén album này.';
+
+  @override
   String get importErrorEmpty => 'Không tìm thấy bài hát nào.';
 
   @override

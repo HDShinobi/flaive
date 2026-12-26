@@ -10,7 +10,9 @@ import java.nio.file.Files
 import java.util.zip.CRC32
 
 /** Saves one imported song as it is, tags included, under `<output_dir>/<album folders>/`. */
-internal class ImportDownloader(private val hosts: ImportHosts, private val retryDelayMs: Long = 2_000) {
+internal class ImportDownloader(
+    private val hosts: ImportHosts, private val retryDelayMs: Long = 2_000, private val archives: ImportArchives? = null,
+) {
     private companion object {
         const val ATTEMPTS = 5
         const val MAX_COVER = 10 * 1024 * 1024
@@ -20,9 +22,10 @@ internal class ImportDownloader(private val hosts: ImportHosts, private val retr
     /** Answers in the shape of the engine's download result, so the worker treats both alike. */
     fun download(request: JSONObject, cancel: ImportCancel, onProgress: (Long, Long) -> Unit): JSONObject {
         var type = "import"
+        var failure: String? = null
         return try {
             val source = request.getJSONObject("import_source")
-            val file = hosts.open(source.getJSONObject("file"))
+            val file = open(source.getJSONObject("file"), onProgress)
             type = file.type
             val (path, existed) = save(request, source, file, cancel, onProgress)
             if (request.optBoolean("save_folder_cover")) saveCover(source, path.parentFile!!, cancel)
@@ -30,11 +33,17 @@ internal class ImportDownloader(private val hosts: ImportHosts, private val retr
                 .put("already_exists", existed).put("service", type)
         } catch (e: Exception) {
             val code = if (cancel.isCancelled) ImportException.CANCELLED else (e as? ImportException)?.code ?: "unknown"
+            failure = code
             JSONObject().put("success", false).put("service", type)
                 .put("error", e.message ?: e.javaClass.simpleName)
                 .put("error_type", if (code == ImportException.CANCELLED) code else "import_$code")
+        } finally {
+            request.optJSONObject("import_source")?.optJSONObject("file")?.let { archives?.finished(it, failure) }
         }
     }
+
+    private fun open(spec: JSONObject, onProgress: (Long, Long) -> Unit = { _, _ -> }) =
+        archives?.open(spec, onProgress) ?: hosts.open(spec)
 
     private fun save(
         request: JSONObject, source: JSONObject, file: ImportFile, cancel: ImportCancel,
@@ -158,7 +167,7 @@ internal class ImportDownloader(private val hosts: ImportHosts, private val retr
         // Artwork is optional: the song is already saved.
         runCatching {
             if (COVER_FILES.any { File(folder, it).exists() }) return
-            val bytes = hosts.open(spec).open(0, cancel).use { it.readAtMost(MAX_COVER + 1) }
+            val bytes = open(spec).open(0, cancel).use { it.readAtMost(MAX_COVER + 1) }
             if (bytes.isEmpty() || bytes.size > MAX_COVER) return
             val name = if (source.optString("cover_ext") == "png") "folder.png" else "folder.jpg"
             val temp = File.createTempFile(".folder-cover-", ".tmp", folder)

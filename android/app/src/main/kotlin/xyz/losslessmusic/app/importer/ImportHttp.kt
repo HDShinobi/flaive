@@ -7,10 +7,14 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** A failure the UI can explain. [code] is stable; [message] is for logs and the queue row. */
-internal class ImportException(val code: String, message: String, cause: Throwable? = null) :
+internal class ImportException(
+    val code: String, message: String, cause: Throwable? = null,
+    /** Already retried as often as it makes sense. */
+    private val settled: Boolean = false,
+) :
     IOException(message, cause) {
     /** Worth another attempt with the same link. */
-    val transient: Boolean get() = code == NETWORK
+    val transient: Boolean get() = code == NETWORK && !settled
 
     companion object {
         const val NETWORK = "network"
@@ -22,6 +26,7 @@ internal class ImportException(val code: String, message: String, cause: Throwab
         const val UNSUPPORTED = "unsupported"
         const val CORRUPT = "corrupt"
         const val EMPTY = "empty"
+        const val STORAGE = "storage"
         const val CANCELLED = "cancelled"
     }
 }

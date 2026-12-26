@@ -187,6 +187,7 @@ class DownloadForegroundService : Service() {
 
     override fun onCreate() {
         Engines.init(applicationContext)
+        OnlineImports.init(filesDir)
         super.onCreate()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -378,6 +379,7 @@ class DownloadForegroundService : Service() {
             importCancels.clear()
             requests.filter { OnlineImports.isImport(it.requestJson) }
                 .forEach { importCancels[it.itemId] = ImportCancel() }
+            OnlineImports.plan(requests.map { it.requestJson })
         }
         workerStopped = false
         registerNetworkCallback()

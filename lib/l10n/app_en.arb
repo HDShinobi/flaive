@@ -788,6 +788,7 @@
   "importErrorPassword": "Links with a password are not supported.",
   "importErrorUnsupported": "This link or file type is not supported.",
   "importErrorCorrupt": "The file is damaged or incomplete.",
+  "importErrorStorage": "Not enough free space to download and unpack this album.",
   "importErrorEmpty": "No songs found here.",
   "importErrorNeedsArchive": "Install the Archive.org source in Settings to open this link.",
   "importSongCount": "{count, plural, =1{1 song} other{{count} songs}}",
