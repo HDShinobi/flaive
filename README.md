@@ -61,7 +61,7 @@ up-front. Nothing activates on its own — and no music sources are bundled.
 3. Enable *Install unknown apps* for your browser/file manager, then open the APK.
 
 ```
-https://github.com/HDShinobi/flaive/releases/download/v1.0.0/flaive-v1.0.0.apk
+https://github.com/HDShinobi/flaive/releases/download/v1.0.1/flaive-v1.0.1.apk
 ```
 
 ---
