@@ -66,6 +66,8 @@ internal object RemoteRar {
                     entries += file5(fields, flags, data, packed, header, total - extra.toInt())
                 }
                 4 -> {
+                    // Each one costs a slow key: a file must not ask for that over and over.
+                    if (secrets != null) throw corrupt()
                     if (password == null) throw ImportException(ImportException.LOCKED, "This .rar needs a password")
                     fields.number() // version
                     val checked = fields.number() and 1L != 0L

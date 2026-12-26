@@ -81,6 +81,21 @@ class RemoteRarTest {
         assertTrue("${file.requests} requests", file.requests <= 7)
     }
 
+    @Test fun `RAR 5 asks for one key only`() {
+        val lock = block5(4, 0, number(0) + number(0) + ByteArray(17)) // version, flags, count, salt
+        val iv = ByteArray(16)
+        val aes = Rar5Lock.Key(ByteArray(16), 0, null).secrets("x").aes
+        fun hidden(block: ByteArray) = iv + javax.crypto.Cipher.getInstance("AES/CBC/NoPadding").run {
+            init(javax.crypto.Cipher.ENCRYPT_MODE, aes, javax.crypto.spec.IvParameterSpec(iv))
+            doFinal(block.copyOf((block.size + 15) / 16 * 16))
+        }
+        val start = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 7, 1, 0) + lock
+        val end = hidden(block5(5, 0, number(0)))
+        assertEquals(0, RemoteRar.list(Memory(start + end), password = "x").size)
+        val again = assertThrows(ImportException::class.java) { RemoteRar.list(Memory(start + hidden(lock) + end), password = "x") }
+        assertEquals(ImportException.CORRUPT, again.code)
+    }
+
     @Test fun `RAR 5 refuses passwords, damage, and too many files`() {
         fun code(bytes: ByteArray, limit: Int = 100) =
             assertThrows(ImportException::class.java) { RemoteRar.list(Memory(bytes), maxEntries = limit) }.code
